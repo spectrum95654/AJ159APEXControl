@@ -1,5 +1,13 @@
 # Historial de cambios
 
+## 0.1.18
+
+- Instalación en `%ProgramFiles%\AJ159APEXControl`, con elevación UAC solo para el instalador y el desinstalador.
+- Accesos directos comunes en escritorio y menú Inicio; registro de desinstalación en HKLM. Muestra la ruta instalada y elimina ambos accesos al desinstalar.
+- Conserva la tarea de reloj de la cuenta del escritorio con privilegios mínimos, incluso cuando se usan otras credenciales para elevar el instalador.
+- Auxiliar de desinstalación en carpeta protegida, con limpieza programada al reiniciar. Sin migración de AppData.
+- `build.yml` sin cambios; publicación automática según la versión de CMake. Pendiente de validación en Windows.
+
 ## 0.1.17
 
 - Habilita Common Controls v6 mediante el manifiesto integrado, sin modificar la elevación UAC.

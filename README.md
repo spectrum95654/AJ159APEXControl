@@ -2,7 +2,7 @@
 
 **Configurador independiente para el mouse AJAZZ AJ159 APEX.**
 
-Windows 10/11 x64 · C++17 y Win32 nativo · Español · **v0.1.17 (experimental)**
+Windows 10/11 x64 · C++17 y Win32 nativo · Español · **v0.1.18 (experimental)**
 
 Desarrollado por **Abel Elias Ledo Amachi (By Abel Ledo)** — **Spectrum Engineer Technologies**.
 
@@ -25,7 +25,7 @@ La tabla describe el alcance del código, no una certificación de todas las ope
 
 El reloj de la base TFT es independiente del transporte del mouse.
 
-## Novedades de la v0.1.17
+## Novedades de la v0.1.18
 
 - Estilos visuales de Windows mediante Common Controls v6, con manifiesto integrado en el ejecutable y el instalador.
 - Preferencia de esquinas redondeadas mediante DWM en la ventana principal, los editores y el instalador. Windows 11 decide el aspecto final; Windows 10 conserva su marco nativo.
@@ -42,11 +42,13 @@ Los binarios se generan mediante GitHub Actions y se publican en la sección **R
 
 | Paquete | Uso |
 |---|---|
-| `AJ159APEXControl_v0.1.17_Portable_x64.zip` | Extraer y ejecutar `AJ159APEXControl.exe`. No registra tareas por defecto. |
-| `AJ159APEXControl_v0.1.17_Setup_x64.exe` | Instalar, actualizar o desinstalar para la cuenta actual. Habilita la tarea de sincronización del reloj. |
+| `AJ159APEXControl_v0.1.18_Portable_x64.zip` | Extraer y ejecutar `AJ159APEXControl.exe`. No registra tareas por defecto. |
+| `AJ159APEXControl_v0.1.18_Setup_x64.exe` | Instalar, actualizar o desinstalar en Archivos de programa. Habilita la tarea de sincronización para la cuenta del escritorio. |
 | `SHA256SUMS.txt` | Verificar la integridad de los paquetes. |
 
-El instalador nativo utiliza `%LOCALAPPDATA%\AJ159APEXControl`, crea un acceso directo en el menú Inicio y registra la desinstalación en Windows. No requiere elevación por defecto. Cierra la aplicación antes de actualizar o desinstalar; no se fuerza la interrupción de operaciones HID. Si no se puede programar el borrado de la copia temporal del desinstalador, se muestra su ruta para eliminarla manualmente.
+El instalador nativo utiliza `%ProgramFiles%\AJ159APEXControl` (normalmente `C:\Program Files\AJ159APEXControl`). Crea accesos directos en el escritorio público y en el menú Inicio común, registra la desinstalación para el equipo y muestra la ruta al terminar. Solo el instalador y el desinstalador requieren elevación UAC; el configurador y la tarea de reloj se ejecutan con permisos normales.
+
+La tarea automática corresponde a la cuenta del escritorio que realizó la primera instalación; una actualización conserva esa cuenta. Las demás cuentas pueden habilitar su propia tarea desde la aplicación y deben desactivarla antes de desinstalar. Cierra la aplicación antes de actualizar o desinstalar; no se fuerza la interrupción de operaciones HID. Al desinstalar desde la copia instalada, se usa un auxiliar en una carpeta protegida de Archivos de programa; su limpieza se programa para el siguiente reinicio. No se migra la instalación anterior de AppData: desinstálala primero si todavía existe.
 
 1. Cierra GearHub, el configurador de AJAZZ y cualquier otra herramienta que acceda al mouse.
 2. Abre la aplicación y deja el transporte en **Automático**. Si el mouse está suspendido o cambiaste su interruptor, muévelo y pulsa **Actualizar**.
@@ -106,7 +108,7 @@ Solicita una confirmación explícita, ya que elimina los ajustes personalizados
 |---|---|---|
 | Abrir la interfaz | Sí, un intento | Sí, un intento |
 | Sincronizar ahora | Sí | Sí |
-| Inicio de sesión, desbloqueo y reanudación | Si se activa la tarea | Sí, tarea registrada por el instalador |
+| Inicio de sesión, desbloqueo y reanudación | Si se activa la tarea | Sí, para la cuenta registrada por el instalador |
 
 La tarea ejecuta directamente `AJ159APEXControl.exe --auto-clock` sin CMD ni PowerShell. Utiliza los disparadores de inicio de sesión, desbloqueo y eventos de reanudación, con un retraso de 10 segundos y hasta 12 intentos separados por 5 segundos si falla el envío (límite de tarea: 2 minutos). En un arranque en frío se ejecuta **después de iniciar sesión**, no antes.
 
@@ -178,7 +180,7 @@ src/
   Protocol.cpp                   Paquetes, validación y escrituras
   Settings.cpp                   Editores Win32
   NativeUi.cpp                   Estilos visuales, fuentes y esquinas nativas
-installer/                       Instalación y desinstalación por usuario
+installer/                       Instalación y desinstalación para el equipo
 tests/ProtocolTests.cpp          Pruebas del núcleo sin hardware
 .github/workflows/build.yml      Compilación, empaquetado y publicación x64
 ```
@@ -189,7 +191,7 @@ Detalles técnicos: [docs/PROTOCOLO.md](docs/PROTOCOLO.md).
 
 Sin .NET, Qt, Electron, WebView, telemetría ni procesos residentes obligatorios. No se incluyen carga de GIF/imágenes, actualización de firmware, resets parciales ni selector de idioma. Las operaciones HID síncronas pueden bloquear temporalmente la interfaz. No se han medido aún RAM, CPU ni latencia real en Windows.
 
-La v0.1.17 supera las pruebas de regresión del núcleo en Linux. Quedan pendientes la compilación MSVC completa, la validación física de la expansión DPI 7/8, el instalador/desinstalador (incluido el recurso integrado), la detección y sincronización en Windows, la cabecera de batería, DPI y LOD, el panel plegable de diagnóstico, el selector de colores, la distribución y los estilos visuales de los editores, las esquinas DWM y el escalado de la interfaz, las escrituras agrupadas de D3 y D4 y la medición de recursos. No se considera una versión estable hasta completar esas pruebas.
+La v0.1.18 supera las pruebas de regresión del núcleo en Linux. Quedan pendientes la compilación MSVC completa, la validación física de la expansión DPI 7/8, el instalador/desinstalador (incluido el recurso integrado), la detección y sincronización en Windows, la cabecera de batería, DPI y LOD, el panel plegable de diagnóstico, el selector de colores, la distribución y los estilos visuales de los editores, las esquinas DWM y el escalado de la interfaz, las escrituras agrupadas de D3 y D4 y la medición de recursos. No se considera una versión estable hasta completar esas pruebas.
 
 ## Autoría y licencia
 
