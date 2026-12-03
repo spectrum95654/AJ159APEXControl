@@ -59,7 +59,9 @@ class Protocol {
     Block readConfig(bool legacyRoute);
     StableButtons stableButtons(unsigned profile,bool legacyRoute);
     void writeBlock(const Block& command);
-    bool setD3Field(unsigned offset,unsigned value);
+    bool commitSetting(const Block& before,Setting setting,unsigned value);
+    bool commitDpi(const Block& before,const Block& command,unsigned profile);
+    bool commitButton(const Block& before,const Block& command,unsigned profile,unsigned slot,const ButtonAction& action);
 public:
     explicit Protocol(Transport& t):io(t){}
     Block status();

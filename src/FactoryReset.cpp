@@ -36,22 +36,22 @@ Block Protocol::factoryReset(){
         // BLE receive already discards asynchronous 66 notices when reading D3.
         io.delay(350);
         const auto restored=readConfig(false);
-        if(restored!=factoryD3)throw std::runtime_error("D3 difiere de la referencia de fabrica capturada.");
+        if(restored!=factoryD3)throw std::runtime_error("D3 difiere de la referencia de fábrica capturada.");
         for(unsigned profile=0;profile<8;++profile){
             const auto dpi=query(probeRequest(Probe::Dpi,profile),false);
             // Profile 1 is the captured raw reference. Other profiles are
             // checked against the same DPI defaults, not unverified headers.
             if(dpi[0]!=0xD4||dpi[1]!=profile||dpi[2]!=factoryDpi[2]||
                !std::equal(dpi.begin()+8,dpi.end(),factoryDpi.begin()+8))
-                throw std::runtime_error("D4 perfil "+std::to_string(profile+1)+" difiere de la referencia DPI de fabrica del perfil 1.");
+                throw std::runtime_error("D4 perfil "+std::to_string(profile+1)+" difiere de la referencia DPI de fábrica del perfil 1.");
             const auto buttons=stableButtons(profile,false);
             if(!buttons.consistent||buttons.block!=factoryD0)
-                throw std::runtime_error("D0 perfil "+std::to_string(profile+1)+" no coincide con la referencia de fabrica.");
+                throw std::runtime_error("D0 perfil "+std::to_string(profile+1)+" no coincide con la referencia de fábrica.");
         }
-        if(readConfig(false)!=restored)throw std::runtime_error("D3 cambio durante la verificacion.");
+        if(readConfig(false)!=restored)throw std::runtime_error("D3 cambió durante la verificación.");
         return restored;
     }catch(const std::exception& e){
-        throw std::runtime_error(std::string("Reset intentado; resultado no confirmado. No repitas el Reset a ciegas. ")+e.what());
+        throw std::runtime_error(std::string("Restauración intentada; resultado no confirmado. No repitas la operación sin verificar. ")+e.what());
     }
 }
 }

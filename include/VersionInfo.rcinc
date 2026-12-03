@@ -1,0 +1,32 @@
+// Shared version resource for the application and installer.
+#include "Version.h"
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION AJ_VERSION_NUM
+ PRODUCTVERSION AJ_VERSION_NUM
+ FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+ FILEFLAGS 0
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+ FILESUBTYPE 0
+BEGIN
+ BLOCK "StringFileInfo"
+ BEGIN
+  BLOCK "040904B0"
+  BEGIN
+   VALUE "CompanyName", "Spectrum Engineer Technologies\0"
+   VALUE "FileDescription", AJ_FILE_DESCRIPTION
+   VALUE "Comments", "By Abel Elias Ledo Amachi\0"
+   VALUE "LegalCopyright", "Copyright (c) 2026 Abel Elias Ledo Amachi\0"
+   VALUE "FileVersion", AJ_VERSION_RESOURCE
+   VALUE "InternalName", AJ_INTERNAL_NAME
+   VALUE "OriginalFilename", AJ_ORIGINAL_FILENAME
+   VALUE "ProductName", "AJ159APEXControl\0"
+   VALUE "ProductVersion", AJ_VERSION_RESOURCE
+  END
+ END
+ BLOCK "VarFileInfo"
+ BEGIN
+  VALUE "Translation", 0x0409, 1200
+ END
+END
+

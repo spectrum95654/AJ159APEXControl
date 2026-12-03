@@ -3,6 +3,7 @@
 #include "Hid.h"
 #include "Decode.h"
 #include "Automation.h"
+#include "DeviceManager.h"
 #include <sstream>
 #include <iomanip>
 #include <cwchar>
@@ -11,8 +12,8 @@ namespace {
 
 std::wstring hexBlock(const Block& b){std::wostringstream s;s<<std::uppercase<<std::hex<<std::setfill(L'0');for(unsigned i=0;i<b.size();++i){if(i%16==0)s<<std::setw(2)<<i<<L": ";s<<std::setw(2)<<static_cast<unsigned>(b[i])<<(i%16==15?L"\r\n":L" ");}return s.str();}
 std::wstring clock(Protocol& p){SYSTEMTIME t{};GetLocalTime(&t);p.syncClock(t.wYear,t.wMonth,t.wDay,t.wHour,t.wMinute,t.wSecond);wchar_t b[96]{};swprintf_s(b,L"Hora local enviada: %04u-%02u-%02u %02u:%02u:%02u",static_cast<unsigned>(t.wYear),static_cast<unsigned>(t.wMonth),static_cast<unsigned>(t.wDay),static_cast<unsigned>(t.wHour),static_cast<unsigned>(t.wMinute),static_cast<unsigned>(t.wSecond));return b;}
-std::wstring statusText(const Block& b){return L"F7 (estado bruto):\r\n"+hexBlock(b)+L"Bateria: "+(batteryAvailable(b)?std::to_wstring(b[2])+L" % (ultima respuesta HID valida)":L"No disponible / respuesta no valida")+L"\r\n";}
-std::wstring d3Text(const Block& b){return L"D3 (configuracion):\r\n"+hexBlock(b)+describeD3(b);}
+std::wstring statusText(const Block& b){return L"F7 (estado bruto):\r\n"+hexBlock(b)+L"Batería: "+(batteryAvailable(b)?std::to_wstring(b[2])+L" % (última respuesta HID válida)":L"No disponible / respuesta no válida")+L"\r\n";}
+std::wstring d3Text(const Block& b){return L"D3 (configuración):\r\n"+hexBlock(b)+describeD3(b);}
 std::wstring probeText(Protocol& p,Probe probe,unsigned profile=0){
     Block b{};StableButtons stable{};
     if(probe==Probe::Buttons){stable=p.readStableButtons(profile);b=stable.block;}else b=p.readProbe(probe,profile);
@@ -27,56 +28,60 @@ std::wstring probeText(Protocol& p,Probe probe,unsigned profile=0){
 }
 template<class F> void append(std::wstring& out,const wchar_t* label,F f){try{out+=f();}catch(const std::exception& e){out+=std::wstring(label)+L": ERROR: "+widen(e.what())+L"\r\n";}out+=L"\r\n";}
 }
-std::wstring execute(const std::wstring& cmd,int hz,Mode mode){
-    if(cmd==L"--enable-clock-task"){enableClockTask();return L"Tarea activada. Se ejecuta al iniciar sesion, reanudar y desbloquear. Usa Sincronizar ahora para la primera prueba.";}
+std::wstring execute(const std::wstring& cmd,int hz,Mode mode,int* observedRate){
+    if(cmd==L"--enable-clock-task"){enableClockTask();return L"Tarea activada. Se ejecuta al iniciar sesión, reanudar y desbloquear. Usa Sincronizar ahora para la primera prueba.";}
     if(cmd==L"--disable-clock-task"){disableClockTask();return L"Tarea AJ159APEXControl eliminada (o ya ausente).";}
     if(cmd!=L"--list"&&cmd!=L"--sync-clock"&&cmd!=L"--get-rate"&&cmd!=L"--set-rate"&&cmd!=L"--status"&&cmd!=L"--diagnostic"&&cmd!=L"--get-d3"&&cmd!=L"--get-dpi"&&cmd!=L"--get-buttons"&&cmd!=L"--get-profile"&&cmd!=L"--diagnostic-all"&&cmd!=L"--set-debounce"&&cmd!=L"--set-profile"&&cmd!=L"--set-dpi1"&&cmd!=L"--mute-forward"&&cmd!=L"--restore-forward"&&cmd!=L"--firmware"&&cmd!=L"--identity"&&cmd!=L"--device-info") throw std::runtime_error("Comando desconocido.");
     // Reject unsupported operations before opening an HID handle.
-    if(cmd==L"--status"&&!supportsBattery(mode))return L"USB cableado: bateria no disponible.";
+    if(cmd==L"--status"&&!supportsBattery(mode))return L"USB cableado: batería no disponible.";
     if((cmd==L"--get-rate"&&!supportsRate(mode))||(cmd==L"--set-rate"&&!supportsRate(mode,hz)))throw std::runtime_error("Frecuencia no habilitada en este transporte.");
-    if(cmd==L"--firmware"&&!supportsFirmwareRead(mode))throw std::runtime_error("Version por receptor pendiente de validacion.");
+    if(cmd==L"--firmware"&&!supportsFirmwareRead(mode))throw std::runtime_error("Versión por receptor pendiente de validación.");
     OperationLock lock;
     if(cmd==L"--list"){
-        std::wostringstream s;auto list=enumerate(true);s<<L"Interfaces HID presentes: "<<list.size()<<L"\r\nDiagnostico de metadatos; no se envian reportes HID.\r\nEl bus se infiere de la jerarquia PnP.\r\n\r\n";
+        std::wostringstream s;auto list=enumerate(true);s<<L"Interfaces HID presentes: "<<list.size()<<L"\r\nDiagnostico de metadatos; no se envian reportes HID.\r\nEl bus se infiere de la jerarquía PnP.\r\n\r\n";
         for(const auto& d:list){s<<L"["<<d.bus<<L"] "<<d.name<<L"\r\n"<<std::hex<<std::uppercase<<std::setfill(L'0');
-            if(d.attributes)s<<L"VID:"<<std::setw(4)<<d.vid<<L" PID:"<<std::setw(4)<<d.pid<<L" Version:"<<std::setw(4)<<d.version<<L" ";else s<<L"VID/PID no disponibles ";
+            if(d.attributes)s<<L"VID:"<<std::setw(4)<<d.vid<<L" PID:"<<std::setw(4)<<d.pid<<L" Versión:"<<std::setw(4)<<d.version<<L" ";else s<<L"VID/PID no disponibles ";
             if(d.caps)s<<L"Page:"<<std::setw(4)<<d.page<<L" Usage:"<<std::setw(4)<<d.usage<<std::dec<<L" Feature:"<<d.feature<<L" Input:"<<d.input<<L" Output:"<<d.output;else s<<std::dec<<L"Capacidades no disponibles (Win32: "<<d.error<<L")";
             s<<L"\r\nInstancia: "<<d.instance<<L"\r\nRuta: "<<d.path<<L"\r\n\r\n";
         }return s.str();
     }
     if(cmd==L"--sync-clock")mode=Mode::Receiver;
     Hid h(mode);Protocol p(h);
-    const std::wstring transport=mode==Mode::Receiver?L"2.4 GHz (base USB)":mode==Mode::Cable?L"USB cableado":L"Bluetooth LE";
+    const std::wstring transport=modeName(mode);
     const auto changed=[](bool v){return v?L"VERIFICADO por relectura.":L"Ya configurado; sin escritura.";};
     if(cmd==L"--set-debounce"){if(hz<1||hz>10)throw std::runtime_error("Debounce: 1-10 ms.");return changed(p.setDebounce(static_cast<unsigned>(hz)));}
     if(cmd==L"--set-profile"){if(hz<1||hz>8)throw std::runtime_error("Perfil: 1-8.");return changed(p.setProfile(static_cast<unsigned>(hz-1)));}
     if(cmd==L"--set-dpi1"){if(hz<400||hz>12800||hz%50)throw std::runtime_error("Prueba DPI 1: 400-12800, pasos de 50.");return changed(p.setDpi(0,static_cast<unsigned>(hz)));}
     if(cmd==L"--mute-forward"||cmd==L"--restore-forward")return changed(p.setForward(cmd==L"--mute-forward"));
     const auto identityText=[&](){const auto b=p.identity();return L"Identificador interno candidato: ID"+std::to_wstring(decodeIdentity(b))+L"\r\n8F (identidad):\r\n"+hexBlock(b);};
-    const auto firmwareText=[&](){const auto b=p.firmware();const auto v=decodeFirmware(b,mode);const auto lo=v&255u;return L"Version candidata: "+std::to_wstring(v>>8)+L"."+(lo<10?L"0":L"")+std::to_wstring(lo)+L"\r\n"+hexBlock(b);};
+    const auto firmwareText=[&](){const auto b=p.firmware();const auto v=decodeFirmware(b,mode);const auto lo=v&255u;return L"Versión candidata: "+std::to_wstring(v>>8)+L"."+(lo<10?L"0":L"")+std::to_wstring(lo)+L"\r\n"+hexBlock(b);};
     if(cmd==L"--identity")return identityText();
     if(cmd==L"--firmware")return firmwareText();
     if(cmd==L"--device-info"){
-        std::wstring out=transport+L"\r\nAJ159 APEX - informacion de solo lectura.\r\n";
+        std::wstring out=transport+L"\r\nAJ159 APEX - información de solo lectura.\r\n";
         append(out,L"Identidad",identityText);
         if(supportsFirmwareRead(mode))append(out,L"Firmware",firmwareText);
-        else out+=L"Firmware por receptor: pendiente de validacion.\r\n";
+        else out+=L"Firmware por receptor: pendiente de validación.\r\n";
         return out+L"Referencia observada en la aplicacion AJAZZ: ID1755_V302 (no es una lectura de este dispositivo).\r\n";
     }
-    const auto status=[&]()->std::wstring{if(!supportsBattery(mode))return L"Bateria USB: no disponible.\r\n";auto b=p.status();if(mode==Mode::Receiver)return statusText(b);return L"77 (estado Bluetooth):\r\n"+hexBlock(b)+L"Bateria: "+(b[0]==0x77&&b[1]<=100?std::to_wstring(b[1])+L" %":L"No disponible")+L"\r\n";};
+    const auto status=[&]()->std::wstring{if(!supportsBattery(mode))return L"Batería USB: no disponible.\r\n";auto b=p.status();if(mode==Mode::Receiver)return statusText(b);return L"77 (estado Bluetooth):\r\n"+hexBlock(b)+L"Batería: "+(b[0]==0x77&&b[1]<=100?std::to_wstring(b[1])+L" %":L"No disponible")+L"\r\n";};
     const auto profileText=[&]()->std::wstring{if(mode==Mode::Receiver)return probeText(p,Probe::Profile);return L"Perfil activo (D3): "+std::to_wstring(p.readBlock()[8]+1)+L" de 8\r\n";};
     if(cmd==L"--sync-clock")return clock(p);
-    if(cmd==L"--get-rate")return L"Frecuencia almacenada: "+std::to_wstring(p.readRate())+L" Hz. No es una medicion efectiva."+(mode==Mode::Cable?std::wstring(L" Maximo USB: 1000 Hz."):std::wstring());
-    if(cmd==L"--set-rate"){const bool changed=p.setRate(hz);return std::to_wstring(hz)+L" Hz - "+(changed?L"VERIFICADO: frecuencia y otros bytes de datos D3.":L"Ya configurado; sin escritura.");}
+    if(cmd==L"--get-rate") {
+        const int rate=p.readRate();
+        if(observedRate)*observedRate=rate;
+        return L"Frecuencia almacenada: "+std::to_wstring(rate)+L" Hz. No es una medición efectiva."+(mode==Mode::Cable?std::wstring(L" Máximo USB: 1000 Hz."):std::wstring());
+    }
+    if(cmd==L"--set-rate"){const bool changed=p.setRate(hz);if(observedRate)*observedRate=hz;return std::to_wstring(hz)+L" Hz - "+(changed?L"VERIFICADO: frecuencia y otros bytes de datos D3.":L"Ya configurado; sin escritura.");}
     if(cmd==L"--status")return transport+L"\r\n"+status();
     if(cmd==L"--get-d3")return d3Text(p.readBlock());
     if(cmd==L"--get-profile")return profileText();
-    if(cmd==L"--get-dpi"||cmd==L"--get-buttons"){const auto b=p.readBlock();return L"Perfil D3 solicitado: "+std::to_wstring(b[8])+L"\r\n"+probeText(p,cmd==L"--get-dpi"?Probe::Dpi:Probe::Buttons,b[8]);}
+    if(cmd==L"--get-dpi"||cmd==L"--get-buttons"){const auto b=p.readBlock();return L"Perfil solicitado: "+std::to_wstring(b[8]+1)+L"\r\n"+probeText(p,cmd==L"--get-dpi"?Probe::Dpi:Probe::Buttons,b[8]);}
     if(cmd==L"--diagnostic"||cmd==L"--diagnostic-all"){
         std::wstring out=transport+L"\r\n";append(out,L"Estado",status);
         Block b{};bool ready=false;append(out,L"D3",[&]{b=p.readBlock();ready=true;return d3Text(b);});
         if(cmd==L"--diagnostic-all"&&ready){append(out,L"D4",[&]{return probeText(p,Probe::Dpi,b[8]);});append(out,L"D0",[&]{return probeText(p,Probe::Buttons,b[8]);});append(out,L"Perfil",profileText);}
-        else if(cmd==L"--diagnostic-all")out+=L"Consultas experimentales omitidas: no hay D3 valido.\r\n";
+        else if(cmd==L"--diagnostic-all")out+=L"Consultas experimentales omitidas: no hay D3 válido.\r\n";
         return out;
     }
     throw std::runtime_error("Comando desconocido.");
@@ -84,7 +89,7 @@ std::wstring execute(const std::wstring& cmd,int hz,Mode mode){
 std::wstring restoreFactory(Mode mode){
     OperationLock lock;Hid h(mode);Protocol p(h);
     const auto restored=p.factoryReset();
-    return L"RESET VERIFICADO por relectura.\r\nD3 y los ocho perfiles D4/D0 coinciden con las referencias de fabrica.\r\nRuta Reset sin FE 40 ni F6 05. No se escribio en la base TFT.\r\n\r\n"+d3Text(restored);
+    return L"RESET VERIFICADO por relectura.\r\nD3 y los ocho perfiles D4/D0 coinciden con las referencias de fábrica.\r\nRuta Reset sin FE 40 ni F6 05. No se escribió en la base TFT.\r\n\r\n"+d3Text(restored);
 }
 int autoClock(){for(int n=0;n<12;++n){try{execute(L"--sync-clock");return 0;}catch(const std::exception&){if(n<11)Sleep(5000);}}return 1;}
 }

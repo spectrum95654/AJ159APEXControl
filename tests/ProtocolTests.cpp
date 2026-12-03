@@ -84,12 +84,16 @@ int main(){try{
     Mock unstable;unstable.read(d0);unstable.read(rapid);unstable.read(d0);unstable.read(rapid);Protocol up(unstable);auto no=up.readStableButtons(0);
     require(!no.consistent&&no.attempts==4,"bounded D0 mismatch");
     Mock contaminated;for(int i=0;i<4;++i)contaminated.read(mixed);Protocol cp(contaminated);require(!cp.readStableButtons(0).consistent,"reject repeated F7");
+    Mock echo;
+    for(int i=0;i<4;++i)echo.read(probeRequest(Probe::Buttons,0));
+    Protocol ep(echo);
+    require(!ep.readStableButtons(0).consistent,"reject repeated D0 request echo");
     Block d4{0xD4,7,1,6,0,0,0,0x24,0x90,1,0x20,3,0xB0,4,0x40,6,0x60,9,0x80,0x0C,0,0,0,0,0x90,1,0x20,3,0xB0,4,0x40,6,0x60,9,0x80,0x0C,0,0,0,0,0xFF,0,0};
     auto text=describeDpi(d4,7);require(text.find(L"Nivel 1: 400 DPI | #FF0000")!=std::wstring::npos,"DPI RGB");require(text.find(L"Nivel 2: 800 DPI")!=std::wstring::npos&&text.find(L"Niveles no nulos: 6")!=std::wstring::npos,"DPI decode");
     d4[3]=8;require(describeDpi(d4,7).find(L"Niveles no nulos: 6")!=std::wstring::npos,"raw count not enabled count");rejects([&]{describeDpi(d4,0);});
     d4[2]=8;rejects([&]{describeDpi(d4,7);});
     Block d3{};d3[0]=0xD3;d3[8]=7;d3[9]=0x84;d3[10]=8;d3[12]=4;d3[0x28]=120;d3[0x2C]=60;d3[0x34]=2;d3[0x35]=1;
-    auto desc=describeD3(d3);require(desc.find(L"Perfil activo: 8")!=std::wstring::npos&&desc.find(L"Suspension Bluetooth: 120 s")!=std::wstring::npos&&desc.find(L"LOD: 2 mm")!=std::wstring::npos,"D3 verified fields");
+    auto desc=describeD3(d3);require(desc.find(L"Perfil activo: 8")!=std::wstring::npos&&desc.find(L"Suspensión Bluetooth: 120 s")!=std::wstring::npos&&desc.find(L"LOD: 2 mm")!=std::wstring::npos,"D3 verified fields");
     Block profile{0x85,7};require(describeProfile(profile).find(L"8 de 8")!=std::wstring::npos,"profile 8");profile[1]=8;rejects([&]{describeProfile(profile);});
     auto bt=packBluetooth(pack(Block{0xD3,0,0,0,0,0,0,0x2C}));require(bt.size()==66&&bt[0]==6&&bt[1]==0x55&&bt[2]==0xD3&&bt[9]==0x2C,"Bluetooth envelope");
     bt=packBluetooth(pack(Block{0x77}));require(bt[0]==6&&bt[1]==0x77&&bt[2]==0,"Bluetooth status envelope");
@@ -118,7 +122,41 @@ int main(){try{
     {Mock m;m.connection=Mode::Cable;Block id{0x8F,0x3B,0x07};m.replies.push_back(pack(id));Protocol p(m);require(p.identity()==id&&m.sent[0]==pack(Block{0x8F,0,0,0,0,0,0,0x70}),"identity read");m.replies.push_back(m.sent[0]);rejects([&]{p.identity();});}
     auto disabled=buildLevelWrite(levels,7,0,0,0xFF0000,false);require(readLe16(disabled,8)==0&&readLe16(disabled,24)==0,"disable level");
     rejects([&]{buildLevelWrite(levels,7,1,0,0,false);});rejects([&]{buildLevelWrite(levels,7,6,0,0,true);});rejects([&]{buildLevelWrite(levels,7,6,777,0,false);});
-    auto limited=levels;limited[3]=6;rejects([&]{buildLevelWrite(limited,7,6,750,0,true);});
+    // v0.1.9: expand the known six-slot header when enabling slot 7 or 8.
+    auto limited=levels;limited[3]=6;
+    const auto expanded=buildLevelWrite(limited,7,6,5600,0xFF00FF,false);
+    auto expectedDpi=limited;expectedDpi[0]=0x54;expectedDpi[3]=8;expectedDpi[7]=0x9B;
+    expectedDpi[20]=expectedDpi[36]=0xE0;expectedDpi[21]=expectedDpi[37]=0x15;
+    expectedDpi[58]=0xFF;expectedDpi[59]=0;expectedDpi[60]=0xFF;
+    require(expanded==expectedDpi,"expand 06 to 08; exact packet and preserved bytes");
+    auto expandedRead=expanded;expandedRead[0]=0xD4;expandedRead[7]=0x1B;
+    const auto eighth=buildLevelWriteXY(expandedRead,7,7,6400,12800,0xFFFFFF,true);
+    require(eighth[3]==8&&eighth[2]==7&&readLe16(eighth,22)==6400&&readLe16(eighth,38)==12800,"enable eighth independent axes");
+    const auto directEighth=buildLevelWrite(limited,7,7,6400,0xFFFFFF,false);
+    require(directEighth[3]==8&&readLe16(directEighth,20)==0&&readLe16(directEighth,22)==6400,"eighth can be enabled independently");
+    auto eighthRead=eighth;eighthRead[0]=0xD4;
+    rejects([&]{buildLevelWriteXY(eighthRead,7,7,0,0,0xFFFFFF,false);});
+    const auto chooseFirst=buildLevelWriteXY(eighthRead,7,0,400,400,0xFF0000,true);
+    auto firstRead=chooseFirst;firstRead[0]=0xD4;
+    const auto off8=buildLevelWriteXY(firstRead,7,7,0,0,0xFFFFFF,false);
+    require(off8[3]==8&&off8[2]==0&&readLe16(off8,22)==0&&readLe16(off8,38)==0,"disable eighth without shrinking header");
+    auto unknown=limited;unknown[3]=5;rejects([&]{buildLevelWrite(unknown,7,6,5600,0,false);});
+    unknown[3]=9;rejects([&]{buildLevelWrite(unknown,7,6,5600,0,false);});
+    auto last=limited;for(unsigned i=1;i<8;++i){last[8+2*i]=last[9+2*i]=last[24+2*i]=last[25+2*i]=0;}last[2]=0;
+    rejects([&]{buildLevelWrite(last,7,0,0,0,false);});
+    // The same expansion must be transmitted once and verified for each transport.
+    for(auto mode:{Mode::Receiver,Mode::Cable,Mode::Bluetooth}){
+        Mock m;m.connection=mode;
+        auto reply=[&](const Block& b){if(mode==Mode::Receiver)m.read(b);else m.replies.push_back(pack(b));};
+        auto profileD3=base;profileD3[8]=7;
+        reply(profileD3);reply(limited);reply(profileD3);if(mode==Mode::Receiver)m.ready(false);
+        reply(expandedRead);reply(profileD3);
+        Protocol pr(m);require(pr.applyLevelXY(limited,6,5600,5600,0xFF00FF,false),"verified DPI expansion");
+        require(std::count(m.sent.begin(),m.sent.end(),pack(expanded))==1&&m.replies.empty(),"one expansion write and complete readback");
+        reply(profileD3);reply(expandedRead);
+        require(!pr.applyLevelXY(expandedRead,6,5600,5600,0xFF00FF,false),"no redundant expansion write");
+        require(std::count(m.sent.begin(),m.sent.end(),pack(expanded))==1,"unchanged DPI not written");
+    }
     auto distinct=levels;distinct[24]^=1;rejects([&]{buildLevelWrite(distinct,7,0,750,0,false);});
     require(validButtonAction({0,0xE0,0xE1,0x29})&&validButtonAction({0x0B,4,255,255})&&validButtonAction({0,0,0,0}),"known button formats");
     require(!validButtonAction({0,4,0,5})&&!validButtonAction({0,4,4,0})&&!validButtonAction({0x0B,4,0,5})&&!validButtonAction({0xFF,0,0,0}),"reject unknown button formats");
@@ -135,6 +173,23 @@ int main(){try{
         reply(profileD3);reply(d0);reply(d0);reply(profileD3);route();auto buttonAfter=d0;buttonAfter[16]=3;buttonAfter[17]=0;buttonAfter[18]=0xE9;buttonAfter[19]=0;reply(buttonAfter);reply(buttonAfter);reply(profileD3);
         require(pr.applyButton(7,d0,4,{3,0,0xE9,0}),"verified editor button");
         require(m.replies.empty(),"simulation consumed expected responses");
+    }
+    // CLI and GUI must use the same builder and confirm the selected profile.
+    for(auto mode:{Mode::Receiver,Mode::Cable,Mode::Bluetooth}){
+        Mock cli;cli.connection=mode;
+        auto reply=[&](const Block& b){if(mode==Mode::Receiver)cli.read(b);else cli.replies.push_back(pack(b));};
+        auto config=base;config[8]=7;
+        const auto current=d4;
+        const auto command=buildDpiWrite(current,7,0,600);
+        const unsigned color=(unsigned(current[40])<<16)|(unsigned(current[41])<<8)|current[42];
+        require(command==buildLevelWriteXY(current,7,0,600,600,color,false),"shared DPI builder");
+        reply(config);reply(current);reply(config);
+        if(mode==Mode::Receiver)cli.ready(false);
+        auto after=command;after[0]=0xD4;reply(after);reply(config);
+        Protocol pr(cli);require(pr.setDpi(0,600),"CLI D4 write confirmed");
+        require(std::count(cli.sent.begin(),cli.sent.end(),pack(command))==1,"single CLI DPI write");
+        reply(config);reply(after);require(!pr.setDpi(0,600),"CLI DPI no-op");
+        require(cli.replies.empty(),"CLI DPI no extra transfers on no-op");
     }
     Mock usb;usb.connection=Mode::Cable;auto high=base;high[9]=0x81;usb.replies.push_back(pack(high));Protocol guard(usb);rejects([&]{guard.applySetting(high,Setting::Debounce,7);});require(usb.sent.size()==1&&usb.sent[0][1]==0xD3,"USB guard prevents write");
     // GearHub USB captures: all four frequencies, exact bytes on the wire.

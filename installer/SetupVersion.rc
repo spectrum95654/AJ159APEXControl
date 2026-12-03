@@ -1,0 +1,5 @@
+#include <windows.h>
+#define AJ_FILE_DESCRIPTION "AJ159APEXControl Setup - By Abel Elias Ledo Amachi\0"
+#define AJ_INTERNAL_NAME "AJ159APEXControl_Setup\0"
+#define AJ_ORIGINAL_FILENAME "AJ159APEXControl_Setup.exe\0"
+#include "VersionInfo.rcinc"

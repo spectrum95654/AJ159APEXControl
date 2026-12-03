@@ -1,33 +1,9 @@
 #include <windows.h>
-VS_VERSION_INFO VERSIONINFO
- FILEVERSION 0,1,8,0
- PRODUCTVERSION 0,1,8,0
- FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
- FILEFLAGS 0
- FILEOS VOS_NT_WINDOWS32
- FILETYPE VFT_APP
- FILESUBTYPE 0
-BEGIN
- BLOCK "StringFileInfo"
- BEGIN
-  BLOCK "040904B0"
-  BEGIN
-   VALUE "CompanyName", "Spectrum Engineer Technologies\0"
-   VALUE "FileDescription", "AJ159APEXControl - By Abel Elias Ledo Amachi\0"
-   VALUE "Comments", "By Abel Elias Ledo Amachi\0"
-   VALUE "LegalCopyright", "Copyright (c) 2026 Abel Elias Ledo Amachi\0"
-   VALUE "FileVersion", "0.1.8\0"
-   VALUE "InternalName", "AJ159APEXControl\0"
-   VALUE "OriginalFilename", "AJ159APEXControl.exe\0"
-   VALUE "ProductName", "AJ159APEXControl\0"
-   VALUE "ProductVersion", "0.1.8\0"
-  END
- END
- BLOCK "VarFileInfo"
- BEGIN
-  VALUE "Translation", 0x0409, 1200
- END
-END
+#pragma code_page(65001)
+#define AJ_FILE_DESCRIPTION "AJ159APEXControl - By Abel Elias Ledo Amachi\0"
+#define AJ_INTERNAL_NAME "AJ159APEXControl\0"
+#define AJ_ORIGINAL_FILENAME "AJ159APEXControl.exe\0"
+#include "include/VersionInfo.rcinc"
 
 #include "include/Resource.h"
 IDI_APP_ICON ICON "AJ159APEXControl.ico"
@@ -43,7 +19,7 @@ BEGIN
     EDITTEXT IDC_VALUE, 104, 57, 216, 15, ES_AUTOHSCROLL | WS_TABSTOP
     LTEXT "Color RGB", IDC_LABEL_EXTRA, 10, 80, 83, 12
     EDITTEXT IDC_EXTRA, 104, 77, 216, 15, ES_AUTOHSCROLL | WS_TABSTOP
-    LTEXT "Accion", IDC_LABEL_ACTION, 10, 100, 83, 12
+    LTEXT "Acción", IDC_LABEL_ACTION, 10, 100, 83, 12
     COMBOBOX IDC_ACTION, 104, 97, 216, 116, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     CONTROL "Seleccionar como DPI activo", IDC_SELECT, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 104, 100, 216, 14
     LTEXT "", IDC_HINT, 10, 119, 310, 28
