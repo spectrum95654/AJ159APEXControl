@@ -9,7 +9,7 @@
 namespace aj159apexcontrol {
 namespace {
 [[noreturn]] void fail(const char* what,DWORD error=GetLastError()) { throw std::runtime_error(std::string(what)+" (Win32 "+std::to_string(error)+")"); }
-struct Handle { HANDLE h; ~Handle(){if(h!=INVALID_HANDLE_VALUE) CloseHandle(h);} };
+struct Handle { HANDLE h; ~Handle(){if(h&&h!=INVALID_HANDLE_VALUE) CloseHandle(h);} };
 struct Info { HDEVINFO h; ~Info(){if(h!=INVALID_HANDLE_VALUE) SetupDiDestroyDeviceInfoList(h);} };
 struct Preparsed { PHIDP_PREPARSED_DATA p=nullptr; ~Preparsed(){if(p) HidD_FreePreparsedData(p);} };
 std::wstring lower(std::wstring s){std::transform(s.begin(),s.end(),s.begin(),[](wchar_t c){return static_cast<wchar_t>(std::towlower(c));});return s;}
@@ -32,7 +32,13 @@ void inspect(HANDLE h,Interface& d) {
     HIDP_CAPS c{}; if(HidP_GetCaps(p.p,&c)!=HIDP_STATUS_SUCCESS)return;
     d.caps=true;d.page=c.UsagePage;d.usage=c.Usage;d.feature=c.FeatureReportByteLength;d.input=c.InputReportByteLength;d.output=c.OutputReportByteLength;
 }
-bool compatible(const Interface& d){return d.attributes&&d.caps&&d.vid==0x3151&&d.pid==0x5007&&d.page==0xFFFF&&d.usage==2&&d.feature==65&&d.bus!=L"Bluetooth"&&d.bus!=L"Bluetooth LE"&&lower(d.path).find(L"vid_3151&pid_5007")!=std::wstring::npos;}
+bool compatibleBase(const Interface& d){return d.attributes&&d.caps&&d.vid==0x3151&&d.pid==0x5007&&d.page==0xFFFF&&d.usage==2&&d.feature==65&&d.bus!=L"Bluetooth"&&d.bus!=L"Bluetooth LE"&&lower(d.path).find(L"vid_3151&pid_5007")!=std::wstring::npos;}
+bool compatible(const Interface& d,Mode m){
+    if(m==Mode::Receiver)return compatibleBase(d);
+    if(!d.attributes||!d.caps||d.vid!=0x3151)return false;
+    if(m==Mode::Cable)return d.pid==0x4026&&d.bus==L"USB"&&d.page==0xFFFF&&d.usage==2&&d.feature==65;
+    return d.pid==0x402C&&d.bus==L"Bluetooth LE"&&d.page==0xFF55&&d.usage==0x0202&&d.feature==0&&d.input==66&&d.output==66;
+}
 HANDLE open(const std::wstring& p){return CreateFileW(p.c_str(),0,FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,OPEN_EXISTING,0,nullptr);}
 }
 std::vector<Interface> enumerate(bool all) {
@@ -48,10 +54,10 @@ std::vector<Interface> enumerate(bool all) {
         SP_DEVINFO_DATA dev{};dev.cbSize=sizeof(dev);
         if(!SetupDiGetDeviceInterfaceDetailW(list.h,&item,detail,needed,nullptr,&dev)) continue;
         Interface d{};d.path=detail->DevicePath;
-        if(!all&&lower(d.path).find(L"vid_3151&pid_5007")==std::wstring::npos)continue;
+        if(!all&&lower(d.path).find(L"3151")==std::wstring::npos)continue;
         d.instance=deviceId(dev.DevInst);d.bus=busOf(dev.DevInst);d.name=property(list.h,dev,SPDRP_FRIENDLYNAME);if(d.name.empty())d.name=property(list.h,dev,SPDRP_DEVICEDESC);
         Handle h{open(d.path)};if(h.h!=INVALID_HANDLE_VALUE)inspect(h.h,d);else d.error=GetLastError();
-        if(all||compatible(d))result.push_back(std::move(d));
+        if(all||compatible(d,Mode::Receiver)||compatible(d,Mode::Cable)||compatible(d,Mode::Bluetooth))result.push_back(std::move(d));
     }
     return result;
 }
@@ -60,15 +66,33 @@ OperationLock::OperationLock(){
     const auto r=WaitForSingleObject(h_,0); if(r!=WAIT_OBJECT_0&&r!=WAIT_ABANDONED){CloseHandle(h_);h_=nullptr;throw std::runtime_error("Otra operacion AJ159APEXControl esta activa en esta sesion.");}
 }
 OperationLock::~OperationLock(){if(h_){ReleaseMutex(h_);CloseHandle(h_);}}
-Hid::Hid(){
-    Interface actual{}; unsigned count=0; for(const auto& d:enumerate()) if(compatible(d)){actual=d;++count;}
-    if(count!=1) throw std::runtime_error("Conecta exactamente una base AJAZZ 3151:5007 compatible y cierra el configurador oficial.");
-    Handle h{open(actual.path)}; if(h.h==INVALID_HANDLE_VALUE) fail("Abrir base HID");
-    actual.attributes=false;actual.caps=false;inspect(h.h,actual);if(!compatible(actual)) throw std::runtime_error("La interfaz cambio antes de abrirla.");
+Hid::Hid(Mode mode):mode_(mode){
+    Interface actual{}; unsigned count=0; for(const auto& d:enumerate()) if(compatible(d,mode)){actual=d;++count;}
+    if(count!=1) throw std::runtime_error("Conecta exactamente un AJAZZ compatible en el modo seleccionado y cierra el configurador oficial.");
+    Handle h{mode==Mode::Bluetooth?CreateFileW(actual.path.c_str(),GENERIC_READ|GENERIC_WRITE,FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,OPEN_EXISTING,FILE_FLAG_OVERLAPPED,nullptr):open(actual.path)}; if(h.h==INVALID_HANDLE_VALUE) fail("Abrir HID");
+    actual.attributes=false;actual.caps=false;inspect(h.h,actual);if(!compatible(actual,mode)) throw std::runtime_error("La interfaz cambio antes de abrirla.");
     h_=h.h; h.h=INVALID_HANDLE_VALUE;
 }
 Hid::~Hid(){if(h_!=INVALID_HANDLE_VALUE) CloseHandle(h_);}
-void Hid::send(const Report& p){auto copy=p; if(!HidD_SetFeature(h_,copy.data(),static_cast<ULONG>(copy.size()))) fail("HidD_SetFeature");}
-Report Hid::receive(){Report p{}; if(!HidD_GetFeature(h_,p.data(),static_cast<ULONG>(p.size()))) fail("HidD_GetFeature"); return p;}
+void Hid::transfer(BtReport& b,bool writing,DWORD timeout){
+    Handle event{CreateEventW(nullptr,TRUE,FALSE,nullptr)};if(!event.h)fail("Crear evento HID");
+    OVERLAPPED ov{};ov.hEvent=event.h;DWORD n=0;
+    BOOL ok=writing?WriteFile(h_,b.data(),static_cast<DWORD>(b.size()),&n,&ov):ReadFile(h_,b.data(),static_cast<DWORD>(b.size()),&n,&ov);
+    if(!ok){const DWORD err=GetLastError();if(err!=ERROR_IO_PENDING)fail("I/O Bluetooth",err);
+        if(WaitForSingleObject(event.h,timeout)!=WAIT_OBJECT_0){CancelIoEx(h_,&ov);GetOverlappedResult(h_,&ov,&n,TRUE);throw std::runtime_error("Tiempo limite Bluetooth; operacion cancelada.");}
+        if(!GetOverlappedResult(h_,&ov,&n,FALSE))fail("Completar I/O Bluetooth");}
+    if(n!=b.size())throw std::runtime_error("Reporte Bluetooth incompleto.");
+}
+void Hid::send(const Report& p){
+    if(mode_==Mode::Bluetooth){expected_=p[1];auto b=packBluetooth(p);transfer(b,true,1000);return;}
+    auto copy=p; if(!HidD_SetFeature(h_,copy.data(),static_cast<ULONG>(copy.size()))) fail("HidD_SetFeature");
+}
+Report Hid::receive(){Report p{};
+    if(mode_==Mode::Bluetooth){const auto start=GetTickCount64();for(unsigned i=0;i<16;++i){const auto elapsed=GetTickCount64()-start;if(elapsed>=1800)break;BtReport b{};transfer(b,false,static_cast<DWORD>(1800-elapsed));if(b[0]!=6)continue;
+        if(expected_==0x77&&b[1]==0x77){std::copy_n(b.begin()+1,64,p.begin()+1);return p;}
+        if(expected_!=0x77&&b[1]==0x55&&(expected_==0xD0||b[2]==expected_)){std::copy_n(b.begin()+2,64,p.begin()+1);return p;}}
+        throw std::runtime_error("Sin respuesta Bluetooth compatible.");}
+    if(!HidD_GetFeature(h_,p.data(),static_cast<ULONG>(p.size()))) fail("HidD_GetFeature"); return p;
+}
 void Hid::delay(unsigned ms){Sleep(ms);}
 }

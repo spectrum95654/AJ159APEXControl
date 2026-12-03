@@ -8,6 +8,7 @@ using namespace aj159apexcontrol;
 void require(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
 template<class F> void rejects(F f){bool failed=false;try{f();}catch(const std::exception&){failed=true;}require(failed,"Expected failure");}
 struct Mock:Transport{
+    Mode connection=Mode::Receiver; Mode mode() const noexcept override{return connection;}
     std::deque<Report> replies; std::vector<Report> sent;std::vector<unsigned> delays;
     void send(const Report& p) override{sent.push_back(p);}
     Report receive() override{if(replies.empty())throw std::runtime_error("No simulated response");auto p=replies.front();replies.pop_front();return p;}
@@ -55,5 +56,12 @@ int main(){try{
     Block d3{};d3[0]=0xD3;d3[8]=7;d3[9]=0x84;d3[10]=8;d3[12]=4;d3[0x28]=120;d3[0x2C]=60;d3[0x34]=2;d3[0x35]=1;
     auto desc=describeD3(d3);require(desc.find(L"Perfil activo: 8")!=std::wstring::npos&&desc.find(L"Suspension Bluetooth: 120 s")!=std::wstring::npos&&desc.find(L"LOD: 2 mm")!=std::wstring::npos,"D3 verified fields");
     Block profile{0x85,7};require(describeProfile(profile).find(L"8 de 8")!=std::wstring::npos,"profile 8");profile[1]=8;rejects([&]{describeProfile(profile);});
+    auto bt=packBluetooth(pack(Block{0xD3,0,0,0,0,0,0,0x2C}));require(bt.size()==66&&bt[0]==6&&bt[1]==0x55&&bt[2]==0xD3&&bt[9]==0x2C,"Bluetooth envelope");
+    bt=packBluetooth(pack(Block{0x77}));require(bt[0]==6&&bt[1]==0x77&&bt[2]==0,"Bluetooth status envelope");
+    Block base{0xD3,0,0,0,0,0,0,0x2C,0,1,6};auto deb=buildD3Write(base,10,5);require(deb[0]==0x53&&deb[7]==0xAC&&deb[10]==5&&deb[9]==1,"debounce packet");
+    auto prof=buildD3Write(base,8,7);require(prof[8]==7&&prof[7]==0xAC,"profile packet");
+    auto button=buildButtonWrite(1,3,{3,0,0xE2,0});require(button[0]==0x50&&button[1]==1&&button[2]==3&&button[7]==0xAB&&button[8]==3&&button[10]==0xE2,"captured button packet");rejects([&]{buildButtonWrite(1,0,{3,0,0xE2,0});});
+    d4[2]=1;auto dp=buildDpiWrite(d4,7,0,600);require(dp[0]==0x54&&readLe16(dp,8)==600&&readLe16(dp,24)==600,"DPI packet");for(unsigned i=8;i<64;++i)if(i!=8&&i!=9&&i!=24&&i!=25)require(dp[i]==d4[i],"DPI preserve");
+    for(auto mode:{Mode::Cable,Mode::Bluetooth}){Mock direct;direct.connection=mode;direct.replies.push_back(pack(base));auto after=base;after[10]=5;direct.replies.push_back(pack(after));Protocol directP(direct);require(directP.setDebounce(5),"direct write");require(direct.sent.size()==3&&direct.sent[0][1]==0xD3&&direct.sent[1]==pack(deb)&&direct.sent[2][1]==0xD3,"direct sequence without FC/F7");rejects([&]{directP.setRate(8000);});require(direct.sent.size()==3,"limit before I/O");}
     std::cout<<"Protocol tests OK: clock, 7 rates, exact routing, preservation, invalid responses, no-op, bounded retries, D0 decoding and recovery, D3/D4/profile decoding.\n";return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

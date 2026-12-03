@@ -1,3 +1,21 @@
+# AJ159APEXControl v0.1.3 — experimental
+
+Actualización sobre v0.1.2. Seleccionar explícitamente 2.4 GHz (predeterminado), USB cableado o Bluetooth LE. Cerrar el configurador oficial antes de operar. El reloj sigue usando exclusivamente la base 5007; no cambia la selección del mouse. No hay polling permanente ni escritura de firmware o imágenes.
+
+| Modo | VID:PID | Colección | Transporte |
+|---|---|---|---|
+| 2.4 GHz | 3151:5007 | FFFF:0002 | Feature 65, ruta F6/FE, F7 y FC |
+| USB | 3151:4026 | FFFF:0002 | Feature 65 |
+| Bluetooth LE | 3151:402C | FF55:0202 | Input/Output 66, ID 06, prefijo 55; estado 77 |
+
+Los comandos D3/53, D4/54 y D0/50 fueron capturados en el configurador oficial; las nuevas escrituras de este ejecutable aún requieren validación física. Se modifica únicamente el campo elegido en D3 o DPI1, preservando bytes desconocidos. El software oficial escribe FF 08 en D3[0x11:0x13], pero esos bytes vuelven como 00 00; esta versión conserva la lectura, como en la escritura de frecuencia ya probada. Si el dispositivo rechaza el cambio, no se reintenta la escritura ni se revierte automáticamente. Los mensajes BLE 66 se descartan durante lectura; su significado no se presupone. La identificación BLE exige descriptores exactos, no rutas fijas. Se valida por relectura, no por el éxito de una llamada HID. El perfil directo se obtiene de D3, no de un 85 ficticio.
+
+**Pruebas de escritura limitadas:** Debounce 1–10 ms, perfil 1–8, DPI1 habilitado entre 400–12800 (rango conservador de prueba, pasos 50), lateral delantero Mute/Forward. No se ofrece edición general de D3/D4/D0 aún. Frecuencia cableada máximo 1000 Hz, Bluetooth sin selector. Si D3 cableado contiene >1000 Hz, ajustar explícitamente antes de modificar otro campo. Batería cableada no disponible; BLE 77 porcentaje candidato; firmware USB/BLE candidato. No se envían comandos nuevos desconocidos. La ruta 2.4 GHz y sincronización previa se conservan. Si el diagnóstico no coincide, no realizar escrituras.
+
+CLI: `AJ159APEXControl.exe [--usb | --bluetooth] --diagnostic-all`; `--set-debounce 5`, `--set-profile 2`, `--set-dpi1 600`, `--mute-forward`, `--restore-forward`, `--firmware`. Sin prefijo usa 2.4 GHz. `--sync-clock` siempre usa base. La interfaz usa el campo Valor y el botón correspondiente. GitHub Actions compila MSVC x64; pruebas del núcleo no requieren hardware. Bluetooth usa I/O overlapped y cancelación; Feature USB usa llamadas HID síncronas, sin garantía de plazo de controlador.
+
+## Documentación de referencia v0.1.2 (histórica)
+
 # AJ159APEXControl v0.1.2 — AJAZZ AJ159 APEX
 
 Utilidad experimental nativa para Windows 10/11 x64 (AMD64). C++17, Win32, HID y Task Scheduler COM. Sin .NET, Electron, WebView2, PowerShell en ejecución, controlador propio ni servicio adicional. El runtime C++ se enlaza estáticamente (/MT en Release). Solo se utilizan las DLL del sistema.

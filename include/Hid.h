@@ -14,8 +14,12 @@ public:
 };
 class Hid final: public Transport {
     HANDLE h_=INVALID_HANDLE_VALUE;
+    Mode mode_;
+    std::uint8_t expected_=0;
+    void transfer(BtReport& b,bool writing,DWORD timeout);
 public:
-    Hid(); ~Hid() override;
+    explicit Hid(Mode mode=Mode::Receiver); ~Hid() override;
+    Mode mode() const noexcept override {return mode_;}
     Hid(const Hid&)=delete; Hid& operator=(const Hid&)=delete;
     void send(const Report&) override;
     Report receive() override;

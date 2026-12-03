@@ -8,8 +8,12 @@ using Block = std::array<std::uint8_t,64>;
 using Report = std::array<std::uint8_t,65>;
 inline constexpr std::array<int,7> Rates{125,250,500,1000,2000,4000,8000};
 inline constexpr std::array<std::uint8_t,7> Codes{8,4,2,1,0x84,0x82,0x81};
+enum class Mode { Receiver, Cable, Bluetooth };
+using BtReport = std::array<std::uint8_t,66>;
+BtReport packBluetooth(const Report& p);
 struct Transport {
     virtual ~Transport() = default;
+    virtual Mode mode() const noexcept { return Mode::Receiver; }
     virtual void send(const Report&)=0;
     virtual Report receive()=0;
     virtual void delay(unsigned)=0;
@@ -23,6 +27,9 @@ unsigned readLe16(const Block& b,std::size_t offset);
 Report clockPacket(unsigned year,unsigned month,unsigned day,unsigned hour,unsigned minute,unsigned second);
 int decode(const Block& b);
 Block buildWrite(const Block& current,int hz);
+Block buildD3Write(const Block& current,unsigned offset,unsigned value);
+Block buildDpiWrite(const Block& current,unsigned profile,unsigned level,unsigned dpi);
+Block buildButtonWrite(unsigned profile,unsigned slot,const std::array<std::uint8_t,4>& action);
 struct StableButtons { Block block{}; unsigned attempts=0; bool consistent=false; };
 class Protocol {
     Transport& io;
@@ -30,6 +37,9 @@ class Protocol {
     Block receive();
     void waitReady(bool reading);
     void route();
+    Block query(const Block& request);
+    void writeBlock(const Block& command);
+    bool setD3Field(unsigned offset,unsigned value);
 public:
     explicit Protocol(Transport& t):io(t){}
     Block status();
@@ -40,6 +50,11 @@ public:
     int readRate();
     // false means the requested rate was already configured; no write.
     bool setRate(int hz);
+    bool setDebounce(unsigned ms);
+    bool setProfile(unsigned profile);
+    bool setDpi(unsigned level,unsigned dpi);
+    bool setForward(bool mute);
+    Block firmware();
     void syncClock(unsigned year,unsigned month,unsigned day,unsigned hour,unsigned minute,unsigned second);
 };
 }

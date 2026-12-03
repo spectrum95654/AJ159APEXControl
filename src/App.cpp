@@ -18,7 +18,7 @@ std::wstring probeText(Protocol& p,Probe probe,unsigned profile=0){
     std::wostringstream s;s<<std::uppercase<<std::hex<<static_cast<unsigned>(probe)<<L" (lectura):\r\n"<<hexBlock(b)<<std::dec;
     try{
         if(probe==Probe::Buttons){s<<L"Lecturas D0: "<<stable.attempts<<L"\r\n";if(!stable.consistent)throw std::runtime_error("D0 inconsistente o mezclado con F7; no se interpreta.");
-            const auto active=p.readProbe(Probe::Profile);if(active[0]!=0x85||active[1]!=profile)throw std::runtime_error("No se pudo confirmar el perfil de D0; no se interpreta.");
+            const auto active=p.readBlock();if(active[8]!=profile)throw std::runtime_error("No se pudo confirmar el perfil de D0; no se interpreta.");
             s<<L"Perfil: "<<profile+1<<L"; dos lecturas consecutivas coincidentes.\r\n"<<describeButtons(b);
         }else if(probe==Probe::Dpi)s<<describeDpi(b,profile);else s<<describeProfile(b);
     }catch(const std::exception& e){s<<L"Advertencia: "<<widen(e.what())<<L"\r\n";}
@@ -26,10 +26,10 @@ std::wstring probeText(Protocol& p,Probe probe,unsigned profile=0){
 }
 template<class F> void append(std::wstring& out,const wchar_t* label,F f){try{out+=f();}catch(const std::exception& e){out+=std::wstring(label)+L": ERROR: "+widen(e.what())+L"\r\n";}out+=L"\r\n";}
 }
-std::wstring execute(const std::wstring& cmd,int hz){
+std::wstring execute(const std::wstring& cmd,int hz,Mode mode){
     if(cmd==L"--enable-clock-task"){enableClockTask();return L"Tarea activada. Se ejecuta al iniciar sesion, reanudar y desbloquear. Usa Sincronizar ahora para la primera prueba.";}
     if(cmd==L"--disable-clock-task"){disableClockTask();return L"Tarea AJ159APEXControl eliminada (o ya ausente).";}
-    if(cmd!=L"--list"&&cmd!=L"--sync-clock"&&cmd!=L"--get-rate"&&cmd!=L"--set-rate"&&cmd!=L"--status"&&cmd!=L"--diagnostic"&&cmd!=L"--get-d3"&&cmd!=L"--get-dpi"&&cmd!=L"--get-buttons"&&cmd!=L"--get-profile"&&cmd!=L"--diagnostic-all") throw std::runtime_error("Comando desconocido.");
+    if(cmd!=L"--list"&&cmd!=L"--sync-clock"&&cmd!=L"--get-rate"&&cmd!=L"--set-rate"&&cmd!=L"--status"&&cmd!=L"--diagnostic"&&cmd!=L"--get-d3"&&cmd!=L"--get-dpi"&&cmd!=L"--get-buttons"&&cmd!=L"--get-profile"&&cmd!=L"--diagnostic-all"&&cmd!=L"--set-debounce"&&cmd!=L"--set-profile"&&cmd!=L"--set-dpi1"&&cmd!=L"--mute-forward"&&cmd!=L"--restore-forward"&&cmd!=L"--firmware") throw std::runtime_error("Comando desconocido.");
     OperationLock lock;
     if(cmd==L"--list"){
         std::wostringstream s;auto list=enumerate(true);s<<L"Interfaces HID presentes: "<<list.size()<<L"\r\nDiagnostico de metadatos; no se envian reportes HID.\r\nEl bus se infiere de la jerarquia PnP.\r\n\r\n";
@@ -39,18 +39,28 @@ std::wstring execute(const std::wstring& cmd,int hz){
             s<<L"\r\nInstancia: "<<d.instance<<L"\r\nRuta: "<<d.path<<L"\r\n\r\n";
         }return s.str();
     }
-    Hid h;Protocol p(h);
+    if(cmd==L"--sync-clock")mode=Mode::Receiver;
+    Hid h(mode);Protocol p(h);
+    const std::wstring transport=mode==Mode::Receiver?L"2.4 GHz (base USB)":mode==Mode::Cable?L"USB cableado":L"Bluetooth LE";
+    const auto changed=[](bool v){return v?L"VERIFICADO por relectura.":L"Ya configurado; sin escritura.";};
+    if(cmd==L"--set-debounce"){if(hz<1||hz>10)throw std::runtime_error("Debounce: 1-10 ms.");return changed(p.setDebounce(static_cast<unsigned>(hz)));}
+    if(cmd==L"--set-profile"){if(hz<1||hz>8)throw std::runtime_error("Perfil: 1-8.");return changed(p.setProfile(static_cast<unsigned>(hz-1)));}
+    if(cmd==L"--set-dpi1"){if(hz<400||hz>12800||hz%50)throw std::runtime_error("Prueba DPI 1: 400-12800, pasos de 50.");return changed(p.setDpi(0,static_cast<unsigned>(hz)));}
+    if(cmd==L"--mute-forward"||cmd==L"--restore-forward")return changed(p.setForward(cmd==L"--mute-forward"));
+    if(cmd==L"--firmware"){if(mode==Mode::Receiver)throw std::runtime_error("Version por receptor pendiente de validacion.");const auto b=p.firmware();if(b[0]!=(mode==Mode::Bluetooth?0x77:0x80))throw std::runtime_error("Respuesta version invalida.");unsigned o=mode==Mode::Bluetooth?2:1;return L"Version candidata: "+std::to_wstring(b[o+1])+L"."+(b[o]<10?L"0":L"")+std::to_wstring(b[o])+L"\r\n"+hexBlock(b);}
+    const auto status=[&]()->std::wstring{if(mode==Mode::Cable)return L"Bateria USB: no disponible (F7 no validado).\r\n";auto b=p.status();if(mode==Mode::Receiver)return statusText(b);return L"77 (estado Bluetooth):\r\n"+hexBlock(b)+L"Bateria candidata: "+(b[0]==0x77&&b[1]<=100?std::to_wstring(b[1])+L" %":L"No disponible")+L"\r\n";};
+    const auto profileText=[&]()->std::wstring{if(mode==Mode::Receiver)return probeText(p,Probe::Profile);return L"Perfil activo (D3): "+std::to_wstring(p.readBlock()[8]+1)+L" de 8\r\n";};
     if(cmd==L"--sync-clock")return clock(p);
     if(cmd==L"--get-rate")return L"Frecuencia configurada: "+std::to_wstring(p.readRate())+L" Hz";
     if(cmd==L"--set-rate"){const bool changed=p.setRate(hz);return std::to_wstring(hz)+L" Hz - "+(changed?L"VERIFICADO: frecuencia y otros bytes de datos D3.":L"Ya configurado; sin escritura.");}
-    if(cmd==L"--status")return L"Base USB: accesible\r\n"+statusText(p.status());
+    if(cmd==L"--status")return transport+L"\r\n"+status();
     if(cmd==L"--get-d3")return d3Text(p.readBlock());
-    if(cmd==L"--get-profile")return probeText(p,Probe::Profile);
+    if(cmd==L"--get-profile")return profileText();
     if(cmd==L"--get-dpi"||cmd==L"--get-buttons"){const auto b=p.readBlock();return L"Perfil D3 solicitado: "+std::to_wstring(b[8])+L"\r\n"+probeText(p,cmd==L"--get-dpi"?Probe::Dpi:Probe::Buttons,b[8]);}
     if(cmd==L"--diagnostic"||cmd==L"--diagnostic-all"){
-        std::wstring out=L"Base USB: accesible\r\n";append(out,L"F7",[&]{return statusText(p.status());});
+        std::wstring out=transport+L"\r\n";append(out,L"Estado",status);
         Block b{};bool ready=false;append(out,L"D3",[&]{b=p.readBlock();ready=true;return d3Text(b);});
-        if(cmd==L"--diagnostic-all"&&ready){append(out,L"D4",[&]{return probeText(p,Probe::Dpi,b[8]);});append(out,L"D0",[&]{return probeText(p,Probe::Buttons,b[8]);});append(out,L"85",[&]{return probeText(p,Probe::Profile);});}
+        if(cmd==L"--diagnostic-all"&&ready){append(out,L"D4",[&]{return probeText(p,Probe::Dpi,b[8]);});append(out,L"D0",[&]{return probeText(p,Probe::Buttons,b[8]);});append(out,L"Perfil",profileText);}
         else if(cmd==L"--diagnostic-all")out+=L"Consultas experimentales omitidas: no hay D3 valido.\r\n";
         return out;
     }
