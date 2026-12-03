@@ -1,0 +1,14 @@
+#define IDD_EDITOR 200
+#define IDC_CONTEXT 201
+#define IDC_ITEM 202
+#define IDC_VALUE 203
+#define IDC_EXTRA 204
+#define IDC_SELECT 205
+#define IDC_HINT 206
+#define IDC_READ 207
+#define IDC_APPLY 208
+#define IDC_RESULT 209
+#define IDC_LABEL_VALUE 210
+#define IDC_LABEL_EXTRA 211
+#define IDC_ACTION 212
+#define IDC_LABEL_ACTION 213

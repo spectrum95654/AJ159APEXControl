@@ -63,5 +63,88 @@ int main(){try{
     auto button=buildButtonWrite(1,3,{3,0,0xE2,0});require(button[0]==0x50&&button[1]==1&&button[2]==3&&button[7]==0xAB&&button[8]==3&&button[10]==0xE2,"captured button packet");rejects([&]{buildButtonWrite(1,0,{3,0,0xE2,0});});
     d4[2]=1;auto dp=buildDpiWrite(d4,7,0,600);require(dp[0]==0x54&&readLe16(dp,8)==600&&readLe16(dp,24)==600,"DPI packet");for(unsigned i=8;i<64;++i)if(i!=8&&i!=9&&i!=24&&i!=25)require(dp[i]==d4[i],"DPI preserve");
     for(auto mode:{Mode::Cable,Mode::Bluetooth}){Mock direct;direct.connection=mode;direct.replies.push_back(pack(base));auto after=base;after[10]=5;direct.replies.push_back(pack(after));Protocol directP(direct);require(directP.setDebounce(5),"direct write");require(direct.sent.size()==3&&direct.sent[0][1]==0xD3&&direct.sent[1]==pack(deb)&&direct.sent[2][1]==0xD3,"direct sequence without FC/F7");rejects([&]{directP.setRate(8000);});require(direct.sent.size()==3,"limit before I/O");}
-    std::cout<<"Protocol tests OK: clock, 7 rates, exact routing, preservation, invalid responses, no-op, bounded retries, D0 decoding and recovery, D3/D4/profile decoding.\n";return 0;
+    // v0.1.4: new editor operations, preserving every unrelated byte.
+    auto settings=base;settings[12]=0xA1;settings[0x2A]=0xB4;settings[0x2E]=0xC5;
+    const auto checkSetting=[&](Setting field,unsigned value,unsigned offset,unsigned count=1){
+        auto cmd=buildSettingWrite(settings,field,value);require(cmd[0]==0x53&&cmd[7]==0xAC,"setting header");
+        auto read=cmd;read[0]=0xD3;require(settingValue(read,field)==value,"setting round trip");
+        for(unsigned j=8;j<64;++j)if(j<offset||j>=offset+count)require(cmd[j]==settings[j],"setting preserves other bytes");return cmd;};
+    checkSetting(Setting::Debounce,8,10);checkSetting(Setting::Profile,7,8);checkSetting(Setting::Scroll,255,15);
+    auto ripple=checkSetting(Setting::Ripple,1,12);require(ripple[12]==0xA5,"Ripple bit mask");
+    ripple[0]=0xD3;require(buildSettingWrite(ripple,Setting::Ripple,0)[12]==0xA1,"Ripple clears only its bit");
+    checkSetting(Setting::Lod,2,0x34);checkSetting(Setting::Straight,1,0x35);checkSetting(Setting::SleepBluetooth,120,0x28,2);checkSetting(Setting::SleepReceiver,60,0x2C,2);
+    rejects([&]{buildSettingWrite(settings,Setting::Scroll,0);});rejects([&]{buildSettingWrite(settings,Setting::Ripple,2);});rejects([&]{buildSettingWrite(settings,Setting::Lod,3);});rejects([&]{buildSettingWrite(settings,Setting::SleepReceiver,120);});
+    auto levels=d4;levels[3]=8;auto level=buildLevelWrite(levels,7,6,750,0x123456,true);
+    require(level[0]==0x54&&level[2]==6&&level[3]==8&&readLe16(level,20)==750&&readLe16(level,36)==750&&level[58]==0x12&&level[59]==0x34&&level[60]==0x56,"enable, color and select DPI");
+    for(unsigned j=8;j<64;++j)if(j!=20&&j!=21&&j!=36&&j!=37&&(j<58||j>60))require(level[j]==levels[j],"level preserves other bytes");
+    auto disabled=buildLevelWrite(levels,7,0,0,0xFF0000,false);require(readLe16(disabled,8)==0&&readLe16(disabled,24)==0,"disable level");
+    rejects([&]{buildLevelWrite(levels,7,1,0,0,false);});rejects([&]{buildLevelWrite(levels,7,6,0,0,true);});rejects([&]{buildLevelWrite(levels,7,6,777,0,false);});
+    auto limited=levels;limited[3]=6;rejects([&]{buildLevelWrite(limited,7,6,750,0,true);});
+    auto distinct=levels;distinct[24]^=1;rejects([&]{buildLevelWrite(distinct,7,0,750,0,false);});
+    require(validButtonAction({0,0xE0,0xE1,0x29})&&validButtonAction({0x0B,4,255,255})&&validButtonAction({0,0,0,0}),"known button formats");
+    require(!validButtonAction({0,4,0,5})&&!validButtonAction({0,4,4,0})&&!validButtonAction({0x0B,4,0,5})&&!validButtonAction({0xFF,0,0,0}),"reject unknown button formats");
+    for(unsigned slot=1;slot<=4;++slot){auto c=buildButtonWrite(7,slot,{3,0,0xE9,0});require(c[1]==7&&c[2]==slot&&c[10]==0xE9,"button address");}
+    rejects([&]{buildButtonWrite(7,5,{0,0,0,0});});rejects([&]{buildButtonWrite(7,14,{0,0,0,0});});
+    for(auto mode:{Mode::Receiver,Mode::Cable,Mode::Bluetooth}){
+        Mock m;m.connection=mode;auto reply=[&](const Block& b){if(mode==Mode::Receiver)m.read(b);else m.replies.push_back(pack(b));};auto route=[&](){if(mode==Mode::Receiver)m.ready(false);};
+        auto snapshot=settings;reply(snapshot);route();auto after=snapshot;after[12]|=4;reply(after);Protocol pr(m);require(pr.applySetting(snapshot,Setting::Ripple,1),"verified editor setting");
+        reply(after);require(!pr.applySetting(after,Setting::Ripple,1),"editor no-op");
+        reply(after);rejects([&]{pr.applySetting(snapshot,Setting::Lod,2);});
+        require(std::count_if(m.sent.begin(),m.sent.end(),[](const Report& x){return x[1]==0x53;})==1,"stale or noop never writes");
+        auto profileD3=base;profileD3[8]=7;reply(profileD3);reply(levels);reply(profileD3);route();auto levelAfter=level;levelAfter[0]=0xD4;reply(levelAfter);reply(profileD3);
+        require(pr.applyLevel(levels,6,750,0x123456,true),"verified editor DPI");
+        reply(profileD3);reply(d0);reply(d0);reply(profileD3);route();auto buttonAfter=d0;buttonAfter[16]=3;buttonAfter[17]=0;buttonAfter[18]=0xE9;buttonAfter[19]=0;reply(buttonAfter);reply(buttonAfter);reply(profileD3);
+        require(pr.applyButton(7,d0,4,{3,0,0xE9,0}),"verified editor button");
+        require(m.replies.empty(),"simulation consumed expected responses");
+    }
+    Mock usb;usb.connection=Mode::Cable;auto high=base;high[9]=0x81;usb.replies.push_back(pack(high));Protocol guard(usb);rejects([&]{guard.applySetting(high,Setting::Debounce,7);});require(usb.sent.size()==1&&usb.sent[0][1]==0xD3,"USB guard prevents write");
+    // Factory reset: official captured defaults, all three simulated transports.
+    const Block factoryD3{
+    0xD3,0x00,0x00,0x00,0x00,0x00,0x00,0x2C,0x00,0x01,0x02,0x00,0x00,0x00,0x0C,0x01,
+    0x01,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x03,0x03,0x04,0x00,0xFF,0xFF,0xFF,0x00,
+    0x01,0x00,0x00,0x00,0xFF,0xFF,0xFF,0x00,0x14,0x00,0x05,0x00,0x14,0x00,0x05,0x00,
+    0x00,0x00,0x64,0x64,0x01,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00
+};
+const Block factoryDpi{
+    0xD4,0x00,0x01,0x06,0x00,0x00,0x00,0x2B,0x90,0x01,0x20,0x03,0xB0,0x04,0x40,0x06,
+    0x60,0x09,0x80,0x0C,0x00,0x00,0x00,0x00,0x90,0x01,0x20,0x03,0xB0,0x04,0x40,0x06,
+    0x60,0x09,0x80,0x0C,0x00,0x00,0x00,0x00,0xFF,0x00,0x00,0x00,0xFF,0x00,0x00,0x00,
+    0xFF,0x00,0xFF,0xFF,0xFF,0xFF,0x00,0xFF,0x00,0xFF,0xFF,0x00,0xFF,0xFF,0xFF,0xFF
+};
+const Block factoryD0{
+    0x01,0x00,0xF0,0x00,0x01,0x00,0xF1,0x00,0x01,0x00,0xF2,0x00,0x01,0x00,0xF4,0x00,
+    0x01,0x00,0xF3,0x00,0x14,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+    0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+    0x01,0x00,0xF9,0x01,0x01,0x00,0xF9,0xFF,0x01,0x00,0xF5,0x01,0x01,0x00,0xF5,0xFF
+};
+    const auto resetPacket=pack(Block{0x02,0,0,0,0,0,0,0xFD});
+    const auto resetBt=packBluetooth(resetPacket);
+    require(resetBt[0]==6&&resetBt[1]==0x55&&resetBt[2]==2&&resetBt[9]==0xFD&&std::all_of(resetBt.begin()+10,resetBt.end(),[](auto x){return x==0;}),"exact BLE reset frame");
+    for(auto mode:{Mode::Receiver,Mode::Cable,Mode::Bluetooth}){
+        Mock m;m.connection=mode;
+        auto reply=[&](const Block& b){if(mode==Mode::Receiver)m.read(b);else m.replies.push_back(pack(b));};
+        auto before=factoryD3;before[10]=5;reply(before);
+        if(mode==Mode::Receiver)m.ready(false);
+        reply(factoryD3);
+        for(unsigned i=0;i<8;++i){auto dp=factoryDpi;dp[1]=static_cast<std::uint8_t>(i);dp[7]=static_cast<std::uint8_t>(0x2B-i);reply(dp);reply(factoryD0);reply(factoryD0);}
+        reply(factoryD3);Protocol pr(m);require(pr.factoryReset()==factoryD3,"verified reset");
+        require(m.replies.empty(),"all verification responses consumed");
+        require(std::count(m.sent.begin(),m.sent.end(),resetPacket)==1,"one exact reset write");
+        require(std::all_of(m.sent.begin(),m.sent.end(),[](const Report& x){return x[1]==0x02||x[1]==0xD3||x[1]==0xD4||x[1]==0xD0||x[1]==0xF7||x[1]==0xFC;}),"reset path no FE/F6 or other writes");
+        for(unsigned i=0;i<8;++i){require(std::count(m.sent.begin(),m.sent.end(),pack(probeRequest(Probe::Dpi,i)))==1,"each DPI profile verified");require(std::count(m.sent.begin(),m.sent.end(),pack(probeRequest(Probe::Buttons,i)))==2,"each button profile verified twice");}
+        Mock failure;failure.connection=mode;if(mode==Mode::Receiver){failure.read(before);failure.ready(false);failure.read(before);}else{failure.replies.push_back(pack(before));failure.replies.push_back(pack(before));}
+        Protocol badReset(failure);rejects([&]{badReset.factoryReset();});require(std::count(failure.sent.begin(),failure.sent.end(),resetPacket)==1,"no repeat reset on verification failure");
+        for(bool wrongDpi:{true,false}){
+            Mock mismatch;mismatch.connection=mode;
+            auto add=[&](const Block& b){if(mode==Mode::Receiver)mismatch.read(b);else mismatch.replies.push_back(pack(b));};
+            add(before);if(mode==Mode::Receiver)mismatch.ready(false);add(factoryD3);
+            auto dp=factoryDpi;auto buttons=factoryD0;
+            if(wrongDpi)dp[8]^=1;else buttons[14]=0xE2;
+            add(dp);if(!wrongDpi){add(buttons);add(buttons);}
+            Protocol wrong(mismatch);rejects([&]{wrong.factoryReset();});
+            require(std::count(mismatch.sent.begin(),mismatch.sent.end(),resetPacket)==1,"DPI/button mismatch never repeats reset");
+        }
+        Mock offline;offline.connection=mode;Protocol absent(offline);rejects([&]{absent.factoryReset();});require(std::count(offline.sent.begin(),offline.sent.end(),resetPacket)==0,"preflight failure never resets");
+    }
+    std::cout<<"Protocol tests OK: reset, clock, 7 rates, exact routing, preservation, invalid responses, no-op, bounded retries, D0 decoding and recovery, D3/D4/profile decoding.\n";return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

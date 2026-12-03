@@ -25,7 +25,7 @@ std::wstring action(unsigned a,unsigned b,unsigned c,unsigned d){
 std::wstring describeD3(const Block& b){
     if(b[0]!=0xD3||b[8]>7)throw std::runtime_error("D3 no valido o perfil fuera de rango.");
     std::wstring rate;try{rate=std::to_wstring(decode(b))+L" Hz";}catch(const std::exception&){rate=L"Codigo desconocido";}
-    std::wostringstream s;s<<L"Perfil activo: "<<unsigned(b[8])+1<<L" (indice bruto "<<unsigned(b[8])<<L")\r\nFrecuencia: "<<rate<<L"\r\nDebounce: "<<unsigned(b[10])<<L" ms\r\nScroll Emulation: "<<unsigned(b[15])<<L" ms\r\nRipple Correction: "<<on((b[12]&4)!=0)<<L"\r\nDouble click interval: "<<unsigned(b[14])<<L" (valor bruto)\r\nRetardo vibracion botones izq./der.: "<<unsigned(b[16])<<L" (valor bruto)\r\nSuspension Bluetooth: "<<standby(readLe16(b,0x28))<<L"\r\nSuspension 2.4G: "<<standby(readLe16(b,0x2C))<<L"\r\nLOD: ";
+    std::wostringstream s;s<<L"Perfil activo: "<<unsigned(b[8])+1<<L" (indice bruto "<<unsigned(b[8])<<L")\r\nFrecuencia almacenada: "<<rate<<L"\r\nDebounce: "<<unsigned(b[10])<<L" ms\r\nScroll Emulation: "<<unsigned(b[15])<<L" ms\r\nRipple Correction: "<<on((b[12]&4)!=0)<<L"\r\nDouble click interval: "<<unsigned(b[14])<<L" (valor bruto)\r\nRetardo vibracion botones izq./der.: "<<unsigned(b[16])<<L" (valor bruto)\r\nSuspension Bluetooth: "<<standby(readLe16(b,0x28))<<L"\r\nSuspension 2.4G: "<<standby(readLe16(b,0x2C))<<L"\r\nLOD: ";
     switch(b[0x34]){case 0:s<<L"0.7 mm";break;case 1:s<<L"1 mm";break;case 2:s<<L"2 mm";break;default:s<<L"Desconocido ("<<unsigned(b[0x34])<<L")";}
     s<<L"\r\nStraight Correction: "<<(b[0x35]<=1?on(b[0x35]!=0):L"Desconocido")<<L"\r\n";return s.str();
 }

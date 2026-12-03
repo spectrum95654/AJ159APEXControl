@@ -29,6 +29,12 @@ int decode(const Block& b);
 Block buildWrite(const Block& current,int hz);
 Block buildD3Write(const Block& current,unsigned offset,unsigned value);
 Block buildDpiWrite(const Block& current,unsigned profile,unsigned level,unsigned dpi);
+enum class Setting { Debounce, Profile, Scroll, Ripple, Lod, Straight, SleepBluetooth, SleepReceiver };
+using ButtonAction = std::array<std::uint8_t,4>;
+Block buildSettingWrite(const Block& current,Setting setting,unsigned value);
+unsigned settingValue(const Block& current,Setting setting);
+Block buildLevelWrite(const Block& current,unsigned profile,unsigned level,unsigned dpi,unsigned rgb,bool select);
+bool validButtonAction(const ButtonAction& action) noexcept;
 Block buildButtonWrite(unsigned profile,unsigned slot,const std::array<std::uint8_t,4>& action);
 struct StableButtons { Block block{}; unsigned attempts=0; bool consistent=false; };
 class Protocol {
@@ -37,7 +43,9 @@ class Protocol {
     Block receive();
     void waitReady(bool reading);
     void route();
-    Block query(const Block& request);
+    Block query(const Block& request,bool legacyRoute=true);
+    Block readConfig(bool legacyRoute);
+    StableButtons stableButtons(unsigned profile,bool legacyRoute);
     void writeBlock(const Block& command);
     bool setD3Field(unsigned offset,unsigned value);
 public:
@@ -54,6 +62,12 @@ public:
     bool setProfile(unsigned profile);
     bool setDpi(unsigned level,unsigned dpi);
     bool setForward(bool mute);
+    // Editors use a fresh snapshot and refuse stale changes.
+    bool applySetting(const Block& snapshot,Setting setting,unsigned value);
+    bool applyLevel(const Block& snapshot,unsigned level,unsigned dpi,unsigned rgb,bool select);
+    bool applyButton(unsigned profile,const Block& snapshot,unsigned slot,const ButtonAction& action);
+    // Explicit global reset. No legacy F6/FE routing, no automatic retry.
+    Block factoryReset();
     Block firmware();
     void syncClock(unsigned year,unsigned month,unsigned day,unsigned hour,unsigned minute,unsigned second);
 };

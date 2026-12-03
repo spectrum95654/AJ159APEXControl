@@ -1,6 +1,59 @@
-# AJ159APEXControl v0.1.3 — experimental
+# AJ159APEXControl v0.1.4 — editor nativo experimental
 
-Actualización sobre v0.1.2. Seleccionar explícitamente 2.4 GHz (predeterminado), USB cableado o Bluetooth LE. Cerrar el configurador oficial antes de operar. El reloj sigue usando exclusivamente la base 5007; no cambia la selección del mouse. No hay polling permanente ni escritura de firmware o imágenes.
+Actualización sobre v0.1.3, cuyas lecturas D3/D4/D0 y escrituras de Debounce, perfil, DPI1 y lateral delantero se verificaron en hardware por 2.4 GHz, USB y Bluetooth LE. Los controles ampliados de esta versión requieren su propia validación física. C++17/Win32, Windows x64 exclusivamente (AMD64), runtime C++ estático. Sin procesos residentes, drivers propios, .NET, Electron, WebView, telemetría ni escritura de firmware, imágenes o GIF. La tarea de reloj opcional sigue siendo puntual y usa la base, independientemente del transporte seleccionado.
+
+## Compilar
+
+En el repositorio privado reemplaza los archivos incluidos en el ZIP de cambios (mantén la estructura de carpetas). O usa el ZIP completo en una copia nueva. GitHub Actions → Build AJ159APEXControl x64 → Run workflow. Descarga el artifact `AJ159APEXControl-v0.1.4-x64` si compila y pasan las pruebas. Incluye EXE, README y SHA256SUMS; no publica una release ni los fuentes. No se entrega un EXE precompilado. El núcleo se probó localmente con GCC/CMake/CTest, no la GUI MSVC ni el hardware de esta nueva versión.
+
+## Uso
+
+1. Cierra el configurador oficial y selecciona explícitamente el transporte. Usa Diagnóstico completo para comprobar que las lecturas son correctas.
+2. Abre General / perfiles, DPI y colores o Editar botones. Pulsa Leer dispositivo. El encabezado indica perfil activo y frecuencia **almacenada**, no una medición de la tasa efectiva.
+3. Elige el campo o nivel y modifica el valor. Pulsa Aplicar cambio y confirma. Solo se aplica el elemento seleccionado; si cambias de elemento sin aplicar, la edición se descarta.
+4. Se toma una lectura nueva, se compara con la captura del editor, se envía una escritura únicamente si hay cambios y se verifica por relectura. Si hay una discrepancia, no se reintenta ni revierte automáticamente. El editor obliga a leer de nuevo antes de otra escritura, incluso tras un error. Si hubo un error después de escribir, el cambio puede haber sido aplicado.
+
+### Restaurar configuración de fábrica (experimental)
+
+Botón exclusivo de la ventana principal, con confirmación nativa y opción No predeterminada. Cierra el configurador oficial, selecciona el transporte y despierta el mouse. El reset global elimina los ajustes personalizados de los ocho perfiles. En las pruebas del configurador oficial, la pantalla TFT, sus ajustes y GIF se conservaron. No se envían comandos de escritura de firmware ni de multimedia.
+
+- Paquete original `02 00 00 00 00 00 00 FD` seguido de 56 ceros. USB/2.4 GHz: Feature Report 65 bytes con ID 00. BLE: 66 bytes con ID 06 y prefijo 55.
+- Antes de escribir se comprueba D3. El camino de Reset y sus lecturas de verificación **omite F6 05 y FE 40**, incluso en 2.4 GHz; las operaciones normales conservan su ruteo histórico ya probado. En el receptor solo se usa F7/FC para las consultas. La necesidad de FE/F6 en otras operaciones no se modifica en esta versión.
+- Un solo envío de 02, espera de 350 ms (margen sobre las notificaciones observadas de 117/159 ms), lectura de D3, D4 de los ocho perfiles, dos lecturas consecutivas coincidentes D0 por perfil (hasta cuatro intentos de lectura) y D3 final. Los bloques de referencia se usan solo para comparar; jamás se escriben al dispositivo. Se compara el contenido DPI y el nivel activo de todos los perfiles con el patrón capturado del perfil 1; si otro perfil tiene valores de fábrica distintos, se informará que no se pudo confirmar, no se corregirá automáticamente.
+- Si falla la lectura previa no se envía 02. Si falla el envío o la verificación posterior, el reset puede haberse aplicado: volver a leer y no repetir automáticamente. No se añade comando CLI, temporizador residente ni modificación a Hid.cpp. Los editores siguen requiriendo una lectura nueva al abrirse. La selección de frecuencia se invalida y se actualiza tras verificación exitosa.
+- Las capturas oficiales ya confirmaron los tres formatos, pero la ejecución del nuevo camino nativo, en especial 2.4 GHz sin FE/F6, requiere prueba física. La prueba de protocolo simulada no demuestra comportamiento del firmware. No se ha verificado persistencia tras apagar por completo el mouse.
+
+### General / perfiles
+
+| Campo | Valores habilitados |
+|---|---|
+| Debounce | 1–10 ms |
+| Perfil activo | 1–8 |
+| Scroll Emulation | 1–255 ms |
+| Ripple Correction | 0/1; preserva otros bits |
+| LOD | 0 = 0.7 mm, 1 = 1 mm, 2 = 2 mm |
+| Straight Correction | 0/1 |
+| Suspensión Bluetooth | 0, 20, 120 segundos (solo observados) |
+| Suspensión 2.4 GHz | 0, 20, 60 segundos (solo observados) |
+
+Frecuencia: selector de la ventana principal, limitado a 1000 Hz por USB, hasta 8000 por 2.4 GHz; deshabilitado por Bluetooth. Si el D3 cableado contiene >1000 Hz, se mantiene la protección de v0.1.3: ajusta explícitamente a 1000 antes de editar D3. No se cambia automáticamente. El intervalo de doble clic y el retardo de vibración de botones se muestran en diagnóstico, pero no se escriben: sus rangos/unidades no están confirmados. También se preservan todos los bytes no identificados; no se insertan FF 08 en D3[0x11:0x13].
+
+### DPI y colores
+
+Se puede editar cada nivel del perfil activo: DPI (rango de prueba conservador 400–12800, pasos de 50; 0 deshabilita), RGB de seis dígitos RRGGBB y selección activa. Las dos tablas DPI se escriben con el mismo valor solo si coincidían para ese nivel. No se puede deshabilitar el nivel activo; selecciona otro primero. El byte D4[3] se conserva (no representa necesariamente el número habilitado). Por precaución, no se habilita un nivel nulo si su índice es >= D4[3], pues no se ha validado la semántica para ampliar ese campo; usa el oficial en ese caso. Los colores pueden afectar a otros perfiles. El editor no presupone ejes X/Y independientes.
+
+### Botones
+
+Se permite escritura experimental en los slots 1–4 (derecho, central, lateral delantero y lateral trasero). El izquierdo se protege para conservar una vía de control; slot 5 y rueda quedan en diagnóstico porque su ubicación física/función exacta no se ha confirmado completamente. Los slots reservados nunca se escriben. Lateral delantero Mute/Forward ya validado en v0.1.3; las demás combinaciones/slots requieren prueba física. Presets: clics, atrás/adelante, volumen, silenciar, DPI Cycle/+/-, A, Ctrl+C, Ctrl+Shift+Esc y Rapid-fire A. Para otros valores conocidos, elige Personalizado y usa cuatro bytes HEX separados por espacios:
+
+- `00 K1 K2 K3`: 1–3 códigos HID Keyboard, sin huecos ni duplicados; rellena con 00. A–Z 04–1D, números 1–0 1E–27, Enter/Esc/Backspace/Tab/Espacio 28–2C, F1–F12 3A–45, modificadores E0–E7.
+- `00 00 00 00`: deshabilitar.
+- `0B 04 64 0A`: Rapid-fire A, 100 ms, 10 repeticiones. Intervalo y repeticiones: 1–255 (máximo observado, mínimo de prueba). No se crean macros residentes.
+- `03 00 E2 00`: silenciar; E9 sube, EA baja volumen.
+
+No se envían asignaciones arbitrarias ni códigos desconocidos. Para restaurar un botón se lee y aplica el preset original.
+
+### Transportes y diagnóstico
 
 | Modo | VID:PID | Colección | Transporte |
 |---|---|---|---|
@@ -8,11 +61,11 @@ Actualización sobre v0.1.2. Seleccionar explícitamente 2.4 GHz (predeterminado
 | USB | 3151:4026 | FFFF:0002 | Feature 65 |
 | Bluetooth LE | 3151:402C | FF55:0202 | Input/Output 66, ID 06, prefijo 55; estado 77 |
 
-Los comandos D3/53, D4/54 y D0/50 fueron capturados en el configurador oficial; las nuevas escrituras de este ejecutable aún requieren validación física. Se modifica únicamente el campo elegido en D3 o DPI1, preservando bytes desconocidos. El software oficial escribe FF 08 en D3[0x11:0x13], pero esos bytes vuelven como 00 00; esta versión conserva la lectura, como en la escritura de frecuencia ya probada. Si el dispositivo rechaza el cambio, no se reintenta la escritura ni se revierte automáticamente. Los mensajes BLE 66 se descartan durante lectura; su significado no se presupone. La identificación BLE exige descriptores exactos, no rutas fijas. Se valida por relectura, no por el éxito de una llamada HID. El perfil directo se obtiene de D3, no de un 85 ficticio.
+Batería USB no disponible, BLE porcentaje candidato, versión firmware USB/BLE candidata, versión por receptor sin validar. Se mantienen los comandos de ruteo heredados F6/FE en operaciones normales; el Reset no los usa. No se añaden comandos desconocidos. Se mantienen diagnóstico, exportación TXT, comparación de capturas y CLI de v0.1.3. Los editores nuevos se ejecutan solo mediante GUI. La comunicación está serializada mediante mutex de sesión; el configurador oficial externo debe permanecer cerrado. Las llamadas Feature USB son síncronas y dependen del controlador. No hay timers ni polling continuo; durante una operación puntual existen esperas y lecturas de verificación acotadas.
 
-**Pruebas de escritura limitadas:** Debounce 1–10 ms, perfil 1–8, DPI1 habilitado entre 400–12800 (rango conservador de prueba, pasos 50), lateral delantero Mute/Forward. No se ofrece edición general de D3/D4/D0 aún. Frecuencia cableada máximo 1000 Hz, Bluetooth sin selector. Si D3 cableado contiene >1000 Hz, ajustar explícitamente antes de modificar otro campo. Batería cableada no disponible; BLE 77 porcentaje candidato; firmware USB/BLE candidato. No se envían comandos nuevos desconocidos. La ruta 2.4 GHz y sincronización previa se conservan. Si el diagnóstico no coincide, no realizar escrituras.
+### Pruebas iniciales recomendadas
 
-CLI: `AJ159APEXControl.exe [--usb | --bluetooth] --diagnostic-all`; `--set-debounce 5`, `--set-profile 2`, `--set-dpi1 600`, `--mute-forward`, `--restore-forward`, `--firmware`. Sin prefijo usa 2.4 GHz. `--sync-clock` siempre usa base. La interfaz usa el campo Valor y el botón correspondiente. GitHub Actions compila MSVC x64; pruebas del núcleo no requieren hardware. Bluetooth usa I/O overlapped y cancelación; Feature USB usa llamadas HID síncronas, sin garantía de plazo de controlador.
+Empieza en 2.4 GHz, Profile2, con el oficial cerrado. Lee General y cambia solo LOD (2 → 1), verifica D3. Lee DPI y cambia solo nivel 2 (800 → 850), verifica D4. Lee botones y cambia lateral delantero a Subir volumen, verifica D0 y el funcionamiento físico. Detén las escrituras si aparece un error o cambio inesperado. Guarda el diagnóstico. Repite después en USB y BLE. La persistencia tras apagar físicamente el mouse, batería BLE y nuevas funciones aún requieren pruebas.
 
 ## Documentación de referencia v0.1.2 (histórica)
 

@@ -51,7 +51,7 @@ std::wstring execute(const std::wstring& cmd,int hz,Mode mode){
     const auto status=[&]()->std::wstring{if(mode==Mode::Cable)return L"Bateria USB: no disponible (F7 no validado).\r\n";auto b=p.status();if(mode==Mode::Receiver)return statusText(b);return L"77 (estado Bluetooth):\r\n"+hexBlock(b)+L"Bateria candidata: "+(b[0]==0x77&&b[1]<=100?std::to_wstring(b[1])+L" %":L"No disponible")+L"\r\n";};
     const auto profileText=[&]()->std::wstring{if(mode==Mode::Receiver)return probeText(p,Probe::Profile);return L"Perfil activo (D3): "+std::to_wstring(p.readBlock()[8]+1)+L" de 8\r\n";};
     if(cmd==L"--sync-clock")return clock(p);
-    if(cmd==L"--get-rate")return L"Frecuencia configurada: "+std::to_wstring(p.readRate())+L" Hz";
+    if(cmd==L"--get-rate")return L"Frecuencia almacenada: "+std::to_wstring(p.readRate())+L" Hz. No es una medicion efectiva."+(mode==Mode::Cable?std::wstring(L" Maximo USB: 1000 Hz."):std::wstring());
     if(cmd==L"--set-rate"){const bool changed=p.setRate(hz);return std::to_wstring(hz)+L" Hz - "+(changed?L"VERIFICADO: frecuencia y otros bytes de datos D3.":L"Ya configurado; sin escritura.");}
     if(cmd==L"--status")return transport+L"\r\n"+status();
     if(cmd==L"--get-d3")return d3Text(p.readBlock());
@@ -65,6 +65,11 @@ std::wstring execute(const std::wstring& cmd,int hz,Mode mode){
         return out;
     }
     throw std::runtime_error("Comando desconocido.");
+}
+std::wstring restoreFactory(Mode mode){
+    OperationLock lock;Hid h(mode);Protocol p(h);
+    const auto restored=p.factoryReset();
+    return L"RESET VERIFICADO por relectura.\r\nD3 y los ocho perfiles D4/D0 coinciden con las referencias de fabrica.\r\nRuta Reset sin FE 40 ni F6 05. No se escribio en la base TFT.\r\n\r\n"+d3Text(restored);
 }
 int autoClock(){for(int n=0;n<12;++n){try{execute(L"--sync-clock");return 0;}catch(const std::exception&){if(n<11)Sleep(5000);}}return 1;}
 }
