@@ -1,10 +1,10 @@
-# AJ159APEXControl v0.1.0 — AJAZZ AJ159 APEX
+# AJ159APEXControl v0.1.1 — AJAZZ AJ159 APEX
 
 Utilidad experimental nativa para Windows 10/11 x64 (AMD64). C++17, Win32, HID y Task Scheduler COM. Sin .NET, Electron, WebView2, PowerShell en ejecución, controlador propio ni servicio adicional. El runtime C++ se enlaza estáticamente (/MT en Release). Solo se utilizan las DLL del sistema.
 
 ## Obtener el ejecutable
 
-Sube el contenido de este proyecto a un repositorio GitHub (puede ser privado). En **Actions → Build AJ159APEXControl x64 → Run workflow**, ejecuta el workflow en `main`. Si compila y pasan las pruebas, descarga el artifact `AJ159APEXControl-v0.1.0-x64`: contiene el EXE, README y SHA256SUMS. No se publica automáticamente código ni una release pública. Alternativamente, desde Visual Studio Build Tools con MSVC y Windows SDK:
+Sube el contenido de este proyecto a un repositorio GitHub (puede ser privado). En **Actions → Build AJ159APEXControl x64 → Run workflow**, ejecuta el workflow en `main`. Si compila y pasan las pruebas, descarga el artifact `AJ159APEXControl-v0.1.1-x64`: contiene el EXE, README y SHA256SUMS. No se publica automáticamente código ni una release pública. Alternativamente, desde Visual Studio Build Tools con MSVC y Windows SDK:
 
 ```cmd
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64
@@ -46,11 +46,11 @@ start /wait "" AJ159APEXControl.exe --enable-clock-task
 start /wait "" AJ159APEXControl.exe --disable-clock-task
 ```
 
-`--auto-clock` está destinado a la tarea: no abre ventanas ni imprime texto, y devuelve código 0 o 1. `--status` y `--diagnostic` muestran datos hexadecimales; no se interpreta todavía la batería ni los otros campos. Los informes brutos excluyen el Report ID (posición inicial de Windows). La enumeración muestra solo interfaces del VID/PID conocido accesibles. No se abre un canal de lectura de movimiento del mouse ni se registran eventos de entrada. Un mutex temporal evita que dos operaciones AJ159APEXControl de la misma sesión se solapen; no sustituye cerrar otros configuradores ni garantiza exclusión entre distintas sesiones de Windows.
+`--auto-clock` está destinado a la tarea: no abre ventanas ni imprime texto, y devuelve código 0 o 1. `--status` y `--diagnostic` muestran datos hexadecimales; se interpreta la batería solo cuando el estado cumple las condiciones observadas y se muestran debounce y Scroll Emulation de D3. Los informes brutos excluyen el Report ID (posición inicial de Windows). La enumeración muestra solo interfaces del VID/PID conocido accesibles. No se abre un canal de lectura de movimiento del mouse ni se registran eventos de entrada. Un mutex temporal evita que dos operaciones AJ159APEXControl de la misma sesión se solapen; no sustituye cerrar otros configuradores ni garantiza exclusión entre distintas sesiones de Windows.
 
 ## Protocolo y límites
 
-Portado de los archivos aportados `AJAZZ_Cambiar_Hz (1).zip` y `AJAZZ_Hora_Automatica.zip`. Report ID cero; paquetes de 65 bytes. Reloj 28/D7 y campos de fecha local, lectura F7/F6/FE/D3/FC; escritura 53 con checksum de cabecera `255 - (sum(bytes[0..6]) & 255)` y frecuencia en byte 9 del bloque de 64 bytes. El cambio valida todos los bytes de datos 8–63 salvo el 9. Los diagnósticos usan los comandos de consulta/ruteo ya conocidos, sin comandos de modificación de ajustes. No implementa escritura de firmware, memoria de imágenes, GIF, emparejamiento, reset, ni comandos arbitrarios. No interpreta DPI, LOD, botones o batería hasta verificar los campos reales. 
+Portado de los archivos aportados `AJAZZ_Cambiar_Hz (1).zip` y `AJAZZ_Hora_Automatica.zip`. Report ID cero; paquetes de 65 bytes. Reloj 28/D7 y campos de fecha local, lectura F7/F6/FE/D3/FC; escritura 53 con checksum de cabecera `255 - (sum(bytes[0..6]) & 255)` y frecuencia en byte 9 del bloque de 64 bytes. El cambio valida todos los bytes de datos 8–63 salvo el 9. Los diagnósticos usan los comandos de consulta/ruteo ya conocidos, sin comandos de modificación de ajustes. No implementa escritura de firmware, memoria de imágenes, GIF, emparejamiento, reset, ni comandos arbitrarios. DPI se muestra como hipótesis solo cuando la respuesta tiene opcode D4; botones y perfil son experimentales. No interpreta datos DPI residuales de F7. No escribe debounce, Scroll Emulation, DPI ni otros ajustes nuevos. 
 
 La interfaz es Win32 clásica; las operaciones HID síncronas pueden bloquearla brevemente mientras responda el dispositivo, y los tiempos de retorno de la API dependen del controlador. No hay temporizadores ni hilos propios permanentes. Al cerrar la aplicación, su consumo propio es cero, salvo las ejecuciones puntuales de la tarea opcional. Los 8000 Hz del dispositivo pueden aumentar por sí mismos la carga del sistema/juego, independientemente de AJ159APEXControl.
 
@@ -73,3 +73,14 @@ Referencias API: https://learn.microsoft.com/windows-hardware/drivers/ddi/hidsdi
 ## Cambio de nombre
 
 El nombre definitivo del proyecto y del EXE es `AJ159APEXControl`. Si llegaste a registrar una tarea con la compilación anterior, desactívala desde aquella versión antes de activar la nueva, para evitar tareas duplicadas.
+
+## v0.1.1 — Inspector ampliado
+
+- `--get-d3`: frecuencia, debounce (byte 10), Scroll Emulation (byte 15) y perfil bruto.
+- `--status`: batería (byte 2 de F7) si cumple la cabecera de estado observada; el dato puede ser la última respuesta almacenada, no garantiza una muestra instantánea. Base accesible y mouse disponible son estados distintos.
+- `--get-dpi`, `--get-buttons`, `--get-profile`: pruebas de lectura D4, D0, 85. D4 y D0 usan el índice de perfil del D3. El encabezado sigue el checksum de cabecera de D3 y el mismo ruteo F6/FE/F7/FC; es una hipótesis aún no probada en hardware. Se muestran los 64 bytes, incluyendo respuestas con opcode inesperado, sin interpretarlas en ese caso.
+- `--diagnostic-all`: F7, D3 y, si D3 responde, D4, D0, 85. Un error de bloque no elimina las demás lecturas.
+- Comparar anterior: diferencias byte a byte entre las dos últimas capturas del mismo tipo en esta sesión. Guardar TXT: exporta el texto visible. No se guarda automáticamente ningún archivo.
+- Referencia externa de opcodes y posiciones candidatas: https://github.com/Aiacos/ajazz-control-center/blob/develop/docs/protocols/mouse/aj_series_vendor.md . Se usa como documentación, no como código incorporado.
+
+Primera prueba: conserva el DPI 1 en 450, cierra el software oficial, pulsa DPI (D4) y copia el resultado completo. Si responde, cambia solo a 400 en el software oficial, ciérralo y repite la misma lectura. No se implementan escrituras nuevas.

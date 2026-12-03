@@ -14,7 +14,11 @@ struct Transport {
     virtual Report receive()=0;
     virtual void delay(unsigned)=0;
 };
+enum class Probe : std::uint8_t { Dpi=0xD4, Buttons=0xD0, Profile=0x85 };
 Report pack(const Block& b);
+Block probeRequest(Probe probe,unsigned profile=0);
+bool batteryAvailable(const Block& b) noexcept;
+unsigned readLe16(const Block& b,std::size_t offset);
 Report clockPacket(unsigned year,unsigned month,unsigned day,unsigned hour,unsigned minute,unsigned second);
 int decode(const Block& b);
 Block buildWrite(const Block& current,int hz);
@@ -28,6 +32,8 @@ public:
     explicit Protocol(Transport& t):io(t){}
     Block status();
     Block readBlock();
+    // Experimental read-only request; raw response may be unexpected.
+    Block readProbe(Probe probe,unsigned profile=0);
     int readRate();
     // false means the requested rate was already configured; no write.
     bool setRate(int hz);

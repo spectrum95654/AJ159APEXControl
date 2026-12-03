@@ -7,6 +7,20 @@ static std::uint8_t encode(int hz) {
     throw std::runtime_error("Frecuencia no admitida.");
 }
 Report pack(const Block& b) { Report p{}; std::copy(b.begin(),b.end(),p.begin()+1); return p; }
+Block probeRequest(Probe probe,unsigned profile) {
+    if(probe!=Probe::Dpi && probe!=Probe::Buttons && probe!=Probe::Profile)
+        throw std::runtime_error("Consulta no autorizada.");
+    if(profile>7 || (probe==Probe::Profile && profile!=0)) throw std::runtime_error("Perfil no admitido.");
+    Block b{}; b[0]=static_cast<std::uint8_t>(probe); b[1]=static_cast<std::uint8_t>(profile);
+    b[7]=static_cast<std::uint8_t>(255-((b[0]+b[1])&255)); return b;
+}
+bool batteryAvailable(const Block& b) noexcept {
+    return b[0]==0 && b[1]==0 && b[2]<=100 && b[4]==0 && b[5]==1 && (b[6]==2 || b[6]==3);
+}
+unsigned readLe16(const Block& b,std::size_t offset) {
+    if(offset>=b.size()-1) throw std::runtime_error("Offset fuera del bloque.");
+    return static_cast<unsigned>(b[offset]) | (static_cast<unsigned>(b[offset+1])<<8);
+}
 Report clockPacket(unsigned y,unsigned m,unsigned d,unsigned h,unsigned min,unsigned s) {
     if(y>65535 || m<1 || m>12 || d<1 || d>31 || h>23 || min>59 || s>59) throw std::runtime_error("Fecha u hora invalida.");
     Report p{}; p[1]=0x28; p[8]=0xD7; p[9]=static_cast<std::uint8_t>(y>>8); p[10]=static_cast<std::uint8_t>(y);
@@ -26,10 +40,15 @@ Block Protocol::receive() { const auto p=io.receive(); if(p[0]!=0) throw std::ru
 Block Protocol::status() { io.delay(10); send({0xF7}); io.delay(10); return receive(); }
 void Protocol::waitReady(bool reading) {
     for(int n=0;n<5;++n) { io.delay(100); const auto b=status(); if((b[6]==2||b[6]==3)&&b[4]==0&&(reading?b[0]==1:b[5]==1)) return; }
-    throw std::runtime_error(reading?"No se recibio D3. Mueve el mouse e intenta de nuevo.":"Mouse no disponible. Enciendelo en modo 2.4G y muevelo.");
+    throw std::runtime_error(reading?"No se recibio confirmacion de lectura. Mueve el mouse e intenta de nuevo.":"Mouse no disponible. Enciendelo en modo 2.4G y muevelo.");
 }
 void Protocol::route() { waitReady(false); io.delay(10); send({0xF6,0x05}); io.delay(10); send({0xFE,0x40}); io.delay(10); }
 Block Protocol::readBlock() { route(); send({0xD3,0,0,0,0,0,0,0x2C}); io.delay(10); waitReady(true); io.delay(10); send({0xFC}); io.delay(10); auto b=receive(); if(b[0]!=0xD3) throw std::runtime_error("Respuesta inesperada: no es D3."); return b; }
+Block Protocol::readProbe(Probe probe,unsigned profile) {
+    const auto request=probeRequest(probe,profile); // validate before I/O
+    route(); io.send(pack(request)); io.delay(10); waitReady(true);
+    io.delay(10); send({0xFC}); io.delay(10); return receive();
+}
 int Protocol::readRate() { return decode(readBlock()); }
 bool Protocol::setRate(int hz) {
     encode(hz); const auto before=readBlock(); if(decode(before)==hz) return false;

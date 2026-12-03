@@ -26,5 +26,12 @@ int main(){try{
     Mock e;e.read(bad);Protocol z(e);rejects([&]{z.setRate(8000);});require(std::none_of(e.sent.begin(),e.sent.end(),[](const Report& x){return x[1]==0x53;}),"reject unknown before write");
     Mock f;f.read(original);f.ready(false);for(int i=0;i<3;++i)f.read(original);Protocol t(f);rejects([&]{t.setRate(8000);});require(std::count_if(f.sent.begin(),f.sent.end(),[](const Report& x){return x[1]==0x53;})==1,"read retries only");
     Mock g;for(int i=0;i<5;++i)g.replies.push_back(Report{});Protocol unavailable(g);rejects([&]{unavailable.readRate();});require(g.sent.size()==5,"bounded readiness");
+    for(auto probe:{Probe::Dpi,Probe::Buttons,Probe::Profile}){
+        unsigned profile=probe==Probe::Profile?0:2;auto request=probeRequest(probe,profile);unsigned sum=0;for(unsigned i=0;i<8;++i)sum+=request[i];require((sum&255)==255,"probe header checksum");
+        Block reply{};reply[0]=static_cast<std::uint8_t>(probe);Mock m;m.read(reply);Protocol inspector(m);require(inspector.readProbe(probe,profile)==reply,"probe response");require(m.sent.size()==6&&m.sent[3]==pack(request),"probe exact request");
+    }
+    Mock invalid;Protocol ip(invalid);rejects([&]{ip.readProbe(static_cast<Probe>(0x54));});rejects([&]{ip.readProbe(Probe::Dpi,8);});require(invalid.sent.empty(),"reject unapproved probe before I/O");
+    Block status{};status[2]=62;status[5]=1;status[6]=2;require(batteryAvailable(status),"observed F7");status[2]=101;require(!batteryAvailable(status),"invalid battery");status[2]=61;status[5]=0;require(!batteryAvailable(status),"unavailable mouse");
+    Block dpi{};dpi[8]=0xC2;dpi[9]=1;require(readLe16(dpi,8)==450,"DPI little endian");rejects([&]{readLe16(dpi,63);});
     std::cout<<"Protocol tests OK: clock, 7 rates, exact routing, preservation, invalid responses, no-op, bounded retries.\n";return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}
