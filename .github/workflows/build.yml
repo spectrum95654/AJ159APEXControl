@@ -27,6 +27,6 @@ jobs:
           "$hash  AJ159APEXControl.exe" | Set-Content dist/SHA256SUMS.txt -Encoding ascii
       - uses: actions/upload-artifact@v4
         with:
-          name: AJ159APEXControl-v0.1.2-x64
+          name: AJ159APEXControl-v0.1.3-x64
           path: dist/
           if-no-files-found: error
