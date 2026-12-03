@@ -3,15 +3,15 @@ on:
   workflow_dispatch:
     inputs:
       publish_release:
-        description: 'Publicar en GitHub Releases (solo main)'
+        description: 'Publicar en GitHub Releases (rama predeterminada)'
         type: boolean
         default: true
       prerelease:
         description: 'Marcar como versión preliminar'
         type: boolean
-        default: true
+        default: false
   push:
-    branches: [main]
+    branches: [main, master]
     tags: ["v*"]
   pull_request:
 permissions:
@@ -69,8 +69,11 @@ jobs:
     name: Publish GitHub Release
     needs: build
     if: >-
-      (github.event_name == 'push' && github.ref_type == 'tag') ||
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_release)
+      (github.event_name == 'push' &&
+       (github.ref_type == 'tag' ||
+        (github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch))) ||
+      (github.event_name == 'workflow_dispatch' &&
+       github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch && inputs.publish_release)
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -105,8 +108,19 @@ jobs:
           (cd dist && sha256sum --check SHA256SUMS.txt)
 
           # Never replace an existing release or move an existing tag.
-          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "::notice::Release $tag already exists; no files were replaced."
+          if existing=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft,url,assets 2>/dev/null); then
+            if [[ "$(jq -r '.isDraft' <<< "$existing")" == true ]]; then
+              echo "::error::La release $tag ya existe como borrador. Revísala y publícala desde Releases."
+              exit 1
+            fi
+            for asset in "$portable" "$setup" SHA256SUMS.txt; do
+              if ! jq -e --arg name "$asset" '.assets | any(.name == $name)' <<< "$existing" >/dev/null; then
+                echo "::error::La release $tag existe pero falta $asset. Revísala; no se sobrescriben releases."
+                exit 1
+              fi
+            done
+            echo "::notice::Release $tag ya publicada; no se reemplazaron archivos."
+            echo "Release existente: $(jq -r '.url' <<< "$existing")" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           args=(--repo "$GITHUB_REPOSITORY" --title "AJ159APEXControl $tag" --generate-notes --target "$COMMIT")
@@ -120,8 +134,9 @@ jobs:
             echo "::error::Expected tag $tag was not found."
             exit 1
           fi
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$PRERELEASE" == true ]] ||
-             [[ "$GITHUB_EVENT_NAME" == push && "$VERSION" == 0.* ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$PRERELEASE" == true ]]; then
             args+=(--prerelease)
           fi
-          gh release create "$tag" "dist/$portable" "dist/$setup" dist/SHA256SUMS.txt "${args[@]}"
+          url=$(gh release create "$tag" "dist/$portable" "dist/$setup" dist/SHA256SUMS.txt "${args[@]}")
+          echo "Release publicada: $url" >> "$GITHUB_STEP_SUMMARY"
+          echo "$url"
