@@ -1,7 +1,7 @@
 #include <windows.h>
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 0,1,1,0
- PRODUCTVERSION 0,1,1,0
+ FILEVERSION 0,1,2,0
+ PRODUCTVERSION 0,1,2,0
  FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
  FILEFLAGS 0
  FILEOS VOS_NT_WINDOWS32
@@ -13,11 +13,11 @@ BEGIN
   BLOCK "040904B0"
   BEGIN
    VALUE "FileDescription", "AJ159APEXControl - AJ159 APEX\0"
-   VALUE "FileVersion", "0.1.1\0"
+   VALUE "FileVersion", "0.1.2\0"
    VALUE "InternalName", "AJ159APEXControl\0"
    VALUE "OriginalFilename", "AJ159APEXControl.exe\0"
    VALUE "ProductName", "AJ159APEXControl\0"
-   VALUE "ProductVersion", "0.1.1\0"
+   VALUE "ProductVersion", "0.1.2\0"
   END
  END
  BLOCK "VarFileInfo"

@@ -4,8 +4,8 @@
 #include <string>
 #include <vector>
 namespace aj159apexcontrol {
-struct Interface { std::wstring path; unsigned page,usage,feature,input,output,version; };
-std::vector<Interface> enumerate();
+struct Interface { std::wstring path, name, instance, bus; unsigned vid=0,pid=0,page=0,usage=0,feature=0,input=0,output=0,version=0; bool attributes=false,caps=false; DWORD error=0; };
+std::vector<Interface> enumerate(bool all=false);
 class OperationLock {
     HANDLE h_=nullptr;
 public:

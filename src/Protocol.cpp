@@ -14,6 +14,9 @@ Block probeRequest(Probe probe,unsigned profile) {
     Block b{}; b[0]=static_cast<std::uint8_t>(probe); b[1]=static_cast<std::uint8_t>(profile);
     b[7]=static_cast<std::uint8_t>(255-((b[0]+b[1])&255)); return b;
 }
+bool looksLikeStatus(const Block& b) noexcept {
+    return (b[0]==0||b[0]==1)&&b[1]==0&&b[2]<=100&&b[4]==0&&b[5]==1&&(b[6]==2||b[6]==3);
+}
 bool batteryAvailable(const Block& b) noexcept {
     return b[0]==0 && b[1]==0 && b[2]<=100 && b[4]==0 && b[5]==1 && (b[6]==2 || b[6]==3);
 }
@@ -43,11 +46,20 @@ void Protocol::waitReady(bool reading) {
     throw std::runtime_error(reading?"No se recibio confirmacion de lectura. Mueve el mouse e intenta de nuevo.":"Mouse no disponible. Enciendelo en modo 2.4G y muevelo.");
 }
 void Protocol::route() { waitReady(false); io.delay(10); send({0xF6,0x05}); io.delay(10); send({0xFE,0x40}); io.delay(10); }
-Block Protocol::readBlock() { route(); send({0xD3,0,0,0,0,0,0,0x2C}); io.delay(10); waitReady(true); io.delay(10); send({0xFC}); io.delay(10); auto b=receive(); if(b[0]!=0xD3) throw std::runtime_error("Respuesta inesperada: no es D3."); return b; }
+Block Protocol::readBlock() { route(); send({0xD3,0,0,0,0,0,0,0x2C}); io.delay(10); waitReady(true); io.delay(10); send({0xFC}); io.delay(10); auto b=receive(); if(b[0]!=0xD3||b[8]>7) throw std::runtime_error("Respuesta D3 invalida o perfil fuera de rango."); return b; }
 Block Protocol::readProbe(Probe probe,unsigned profile) {
     const auto request=probeRequest(probe,profile); // validate before I/O
     route(); io.send(pack(request)); io.delay(10); waitReady(true);
     io.delay(10); send({0xFC}); io.delay(10); return receive();
+}
+StableButtons Protocol::readStableButtons(unsigned profile){
+    StableButtons result{};Block previous{};bool have=false;
+    for(unsigned i=0;i<4;++i){
+        result.block=readProbe(Probe::Buttons,profile);++result.attempts;
+        if(looksLikeStatus(result.block)||std::all_of(result.block.begin(),result.block.end(),[](auto v){return v==0;})){have=false;continue;}
+        if(have&&previous==result.block){result.consistent=true;return result;}
+        previous=result.block;have=true;
+    }return result;
 }
 int Protocol::readRate() { return decode(readBlock()); }
 bool Protocol::setRate(int hz) {

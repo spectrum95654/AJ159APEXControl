@@ -1,10 +1,10 @@
-# AJ159APEXControl v0.1.1 — AJAZZ AJ159 APEX
+# AJ159APEXControl v0.1.2 — AJAZZ AJ159 APEX
 
 Utilidad experimental nativa para Windows 10/11 x64 (AMD64). C++17, Win32, HID y Task Scheduler COM. Sin .NET, Electron, WebView2, PowerShell en ejecución, controlador propio ni servicio adicional. El runtime C++ se enlaza estáticamente (/MT en Release). Solo se utilizan las DLL del sistema.
 
 ## Obtener el ejecutable
 
-Sube el contenido de este proyecto a un repositorio GitHub (puede ser privado). En **Actions → Build AJ159APEXControl x64 → Run workflow**, ejecuta el workflow en `main`. Si compila y pasan las pruebas, descarga el artifact `AJ159APEXControl-v0.1.1-x64`: contiene el EXE, README y SHA256SUMS. No se publica automáticamente código ni una release pública. Alternativamente, desde Visual Studio Build Tools con MSVC y Windows SDK:
+Sube el contenido de este proyecto a un repositorio GitHub (puede ser privado). En **Actions → Build AJ159APEXControl x64 → Run workflow**, ejecuta el workflow en `main`. Si compila y pasan las pruebas, descarga el artifact `AJ159APEXControl-v0.1.2-x64`: contiene el EXE, README y SHA256SUMS. No se publica automáticamente código ni una release pública. Alternativamente, desde Visual Studio Build Tools con MSVC y Windows SDK:
 
 ```cmd
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64
@@ -46,11 +46,11 @@ start /wait "" AJ159APEXControl.exe --enable-clock-task
 start /wait "" AJ159APEXControl.exe --disable-clock-task
 ```
 
-`--auto-clock` está destinado a la tarea: no abre ventanas ni imprime texto, y devuelve código 0 o 1. `--status` y `--diagnostic` muestran datos hexadecimales; se interpreta la batería solo cuando el estado cumple las condiciones observadas y se muestran debounce y Scroll Emulation de D3. Los informes brutos excluyen el Report ID (posición inicial de Windows). La enumeración muestra solo interfaces del VID/PID conocido accesibles. No se abre un canal de lectura de movimiento del mouse ni se registran eventos de entrada. Un mutex temporal evita que dos operaciones AJ159APEXControl de la misma sesión se solapen; no sustituye cerrar otros configuradores ni garantiza exclusión entre distintas sesiones de Windows.
+`--auto-clock` está destinado a la tarea: no abre ventanas ni imprime texto, y devuelve código 0 o 1. `--status` y `--diagnostic` muestran datos hexadecimales; se interpreta la batería solo cuando el estado cumple las condiciones observadas y se muestran debounce y Scroll Emulation de D3. Los informes brutos excluyen el Report ID (posición inicial de Windows). La enumeración manual muestra todas las interfaces HID presentes, incluso las que no se pueden abrir; la comunicación del protocolo sigue limitada al VID/PID y colección de la base conocidos. No se abre un canal de lectura de movimiento del mouse ni se registran eventos de entrada. Un mutex temporal evita que dos operaciones AJ159APEXControl de la misma sesión se solapen; no sustituye cerrar otros configuradores ni garantiza exclusión entre distintas sesiones de Windows.
 
 ## Protocolo y límites
 
-Portado de los archivos aportados `AJAZZ_Cambiar_Hz (1).zip` y `AJAZZ_Hora_Automatica.zip`. Report ID cero; paquetes de 65 bytes. Reloj 28/D7 y campos de fecha local, lectura F7/F6/FE/D3/FC; escritura 53 con checksum de cabecera `255 - (sum(bytes[0..6]) & 255)` y frecuencia en byte 9 del bloque de 64 bytes. El cambio valida todos los bytes de datos 8–63 salvo el 9. Los diagnósticos usan los comandos de consulta/ruteo ya conocidos, sin comandos de modificación de ajustes. No implementa escritura de firmware, memoria de imágenes, GIF, emparejamiento, reset, ni comandos arbitrarios. DPI se muestra como hipótesis solo cuando la respuesta tiene opcode D4; botones y perfil son experimentales. No interpreta datos DPI residuales de F7. No escribe debounce, Scroll Emulation, DPI ni otros ajustes nuevos. 
+Portado de los archivos aportados `AJAZZ_Cambiar_Hz (1).zip` y `AJAZZ_Hora_Automatica.zip`. Report ID cero; paquetes de 65 bytes. Reloj 28/D7 y campos de fecha local, lectura F7/F6/FE/D3/FC; escritura 53 con checksum de cabecera `255 - (sum(bytes[0..6]) & 255)` y frecuencia en byte 9 del bloque de 64 bytes. El cambio valida todos los bytes de datos 8–63 salvo el 9. Los diagnósticos usan los comandos de consulta/ruteo ya conocidos, sin comandos de modificación de ajustes. No implementa escritura de firmware, memoria de imágenes, GIF, emparejamiento, reset, ni comandos arbitrarios. DPI, botones y perfil se interpretan según los volcados confirmados; los campos desconocidos siguen como datos brutos. No interpreta datos DPI residuales de F7. No escribe debounce, Scroll Emulation, DPI ni otros ajustes nuevos. 
 
 La interfaz es Win32 clásica; las operaciones HID síncronas pueden bloquearla brevemente mientras responda el dispositivo, y los tiempos de retorno de la API dependen del controlador. No hay temporizadores ni hilos propios permanentes. Al cerrar la aplicación, su consumo propio es cero, salvo las ejecuciones puntuales de la tarea opcional. Los 8000 Hz del dispositivo pueden aumentar por sí mismos la carga del sistema/juego, independientemente de AJ159APEXControl.
 
@@ -66,7 +66,7 @@ La interfaz es Win32 clásica; las operaciones HID síncronas pueden bloquearla 
 
 ## Validación
 
-Las pruebas del núcleo C++ se ejecutaron satisfactoriamente con GCC en Linux. Se verificaron reloj, siete códigos de frecuencia, checksum, preservación, secuencia de lectura, no escritura si ya está configurado, rechazo de respuestas incorrectas y límite de reintentos. Quedan pendientes la compilación MSVC, pruebas de interfaz Win32, registro real de tarea y pruebas con AJ159 APEX físico. No se ha medido el consumo en Windows.
+Las pruebas del núcleo C++ se ejecutaron satisfactoriamente con GCC en Linux. Se verificaron reloj, siete códigos de frecuencia, checksum, preservación, secuencia de lectura, no escritura si ya está configurado, rechazo de respuestas incorrectas y límite de reintentos. Para esta versión quedan pendientes la compilación MSVC y la validación de las novedades con el equipo físico. No se ha medido el consumo en Windows.
 
 Referencias API: https://learn.microsoft.com/windows-hardware/drivers/ddi/hidsdi/nf-hidsdi-hidd_setfeature y https://learn.microsoft.com/windows/win32/taskschd/task-scheduler-schema
 
@@ -74,7 +74,7 @@ Referencias API: https://learn.microsoft.com/windows-hardware/drivers/ddi/hidsdi
 
 El nombre definitivo del proyecto y del EXE es `AJ159APEXControl`. Si llegaste a registrar una tarea con la compilación anterior, desactívala desde aquella versión antes de activar la nueva, para evitar tareas duplicadas.
 
-## v0.1.1 — Inspector ampliado
+## v0.1.1 — Inspector ampliado (historial)
 
 - `--get-d3`: frecuencia, debounce (byte 10), Scroll Emulation (byte 15) y perfil bruto.
 - `--status`: batería (byte 2 de F7) si cumple la cabecera de estado observada; el dato puede ser la última respuesta almacenada, no garantiza una muestra instantánea. Base accesible y mouse disponible son estados distintos.
@@ -83,4 +83,21 @@ El nombre definitivo del proyecto y del EXE es `AJ159APEXControl`. Si llegaste a
 - Comparar anterior: diferencias byte a byte entre las dos últimas capturas del mismo tipo en esta sesión. Guardar TXT: exporta el texto visible. No se guarda automáticamente ningún archivo.
 - Referencia externa de opcodes y posiciones candidatas: https://github.com/Aiacos/ajazz-control-center/blob/develop/docs/protocols/mouse/aj_series_vendor.md . Se usa como documentación, no como código incorporado.
 
-Primera prueba: conserva el DPI 1 en 450, cierra el software oficial, pulsa DPI (D4) y copia el resultado completo. Si responde, cambia solo a 400 en el software oficial, ciérralo y repite la misma lectura. No se implementan escrituras nuevas.
+## v0.1.2 — Decodificación y diagnóstico de conexión
+
+- **Interfaces HID (todas)** (`--list`): inventario puntual de interfaces presentes mediante SetupAPI, HID y Configuration Manager. Muestra nombre, VID/PID, Usage Page, Usage, tamaños de reportes, instancia y ruta. Clasifica el bus de forma orientativa por la jerarquía PnP (Bluetooth/LE/USB/desconocido). No envía reportes a interfaces descubiertas. Puede haber dispositivos sin metadatos accesibles o canales Bluetooth GATT que no aparezcan como HID.
+- **D3**: polling, debounce, Ripple Correction, Scroll Emulation, LOD, Straight Correction y tiempos de suspensión. Double click interval y retardo de vibración izquierdo/derecho se muestran en bruto porque sus unidades no se han confirmado.
+- **D4**: ocho niveles, valor de las dos tablas LE16, RGB, nivel activo y cantidad de niveles no nulos. No confunde el byte 0x03 con el número de niveles habilitados, ni supone que las tablas sean X/Y. Colores parecen globales en las pruebas; los DPI y nivel activo dependen del perfil.
+- **D0**: 16 registros de 4 bytes sin cabecera D0. Interpreta teclas de una a tres pulsaciones, volumen, DPI, Rapid-fire, deshabilitado y funciones de mouse conocidas. Las posiciones físicas no verificadas se indican como candidatas o desconocidas. Se solicitan dos respuestas consecutivas idénticas (máximo cuatro consultas); se descarta la firma F7 observada y el bloque vacío, se verifica el perfil con 85 antes de mostrar las asignaciones interpretadas. La consistencia no garantiza integridad total; no se habilita escritura D0.
+- **85**: perfiles 1–8; índices 0–7. Confirmados físicamente 1, 2, 3 y 8. D3/85/D4 tienen sus campos de índice propios.
+- Se preservan las únicas escrituras existentes: reloj y frecuencia. No se añaden escrituras D0/D4/perfiles ni comandos de firmware, imágenes, GIF o emparejamiento. No se cambia la tarea opcional ni se crean servicios o procesos residentes.
+
+### Próximas pruebas de conexión (sin modificar ajustes)
+
+1. Receptor USB conectado, mouse en 2.4G: cierra el software oficial y pulsa Interfaces HID (todas). Guarda el TXT como `24G.txt`.
+2. Desconecta la base y el cable, conecta el mouse por Bluetooth, confirma que mueve el cursor. Repite y guarda `Bluetooth.txt`.
+3. Desconecta Bluetooth y la base; conecta el mouse al PC con un cable USB de datos, en el modo cableado si existe. Repite y guarda `USB.txt`.
+
+Los TXT contienen identificadores de otros dispositivos y posiblemente direcciones Bluetooth o números de serie. Antes de compartirlos, puedes ocultar esos datos, manteniendo VID/PID, Usage Page, Usage, tamaño de reportes y tipo de bus. No se necesita acceso administrativo para la prueba normal. Solo se identifican interfaces: la comunicación directa por Bluetooth/USB cableado todavía no está implementada ni validada.
+
+Pruebas v0.1.2: compilación del núcleo y tests en Linux con GCC/CMake; se incluyen volcados de referencia, decodificación y reintentos D0. GitHub Actions compila y prueba el EXE MSVC x64. Sin mediciones de CPU/RAM ni prueba física de esta versión en este entorno.

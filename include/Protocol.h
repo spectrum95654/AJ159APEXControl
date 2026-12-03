@@ -17,11 +17,13 @@ struct Transport {
 enum class Probe : std::uint8_t { Dpi=0xD4, Buttons=0xD0, Profile=0x85 };
 Report pack(const Block& b);
 Block probeRequest(Probe probe,unsigned profile=0);
+bool looksLikeStatus(const Block& b) noexcept;
 bool batteryAvailable(const Block& b) noexcept;
 unsigned readLe16(const Block& b,std::size_t offset);
 Report clockPacket(unsigned year,unsigned month,unsigned day,unsigned hour,unsigned minute,unsigned second);
 int decode(const Block& b);
 Block buildWrite(const Block& current,int hz);
+struct StableButtons { Block block{}; unsigned attempts=0; bool consistent=false; };
 class Protocol {
     Transport& io;
     void send(std::initializer_list<std::uint8_t> bytes);
@@ -34,6 +36,7 @@ public:
     Block readBlock();
     // Experimental read-only request; raw response may be unexpected.
     Block readProbe(Probe probe,unsigned profile=0);
+    StableButtons readStableButtons(unsigned profile);
     int readRate();
     // false means the requested rate was already configured; no write.
     bool setRate(int hz);
