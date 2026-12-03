@@ -21,9 +21,9 @@ int main(){try{
     Devices devices;unsigned calls=0;
     chooseDevice(devices,[&](Mode){++calls;return true;});
     require(!devices.active&&calls==0,"no interface means no probe");
-    devices.rate=8000;devices.battery=99;
+    devices.rate=8000;devices.battery=99;devices.lod=1;devices.dpi=DpiAxes{800,1200};
     devices.count={1,1,1};chooseDevice(devices,[&](Mode){++calls;return true;});
-    require(!devices.rate&&!devices.battery,"discard previous transport data");
+    require(!devices.rate&&!devices.battery&&!devices.lod&&!devices.dpi,"discard previous transport data");
     require(devices.active==Mode::Cable&&calls==1&&devices.base(),"USB priority and independent base");
     calls=0;chooseDevice(devices,[&](Mode mode){++calls;return mode==Mode::Bluetooth;});
     require(devices.active==Mode::Bluetooth&&calls==3,"fallback to responsive Bluetooth");
@@ -31,6 +31,18 @@ int main(){try{
     require(!devices.active&&devices.base(),"base without mouse");
     devices.count={1,2,1};calls=0;chooseDevice(devices,[&](Mode){++calls;return true;});
     require(devices.ambiguous&&!devices.active&&calls==0,"ambiguous automatic selection refused");
+    // Header information must come from the active level, never from a stale profile or echo.
+    Block summaryD3{0xD3};summaryD3[0x34]=0;
+    require(activeLod(summaryD3)==0,"valid LOD 0.7 mm");
+    summaryD3[0x34]=2;require(activeLod(summaryD3)==2,"valid LOD 2 mm");
+    summaryD3[0x34]=3;require(!activeLod(summaryD3),"unknown LOD omitted");
+    require(!activeLod(Block{0xD3,0,0,0,0,0,0,0x2C}),"D3 echo omitted");
+    Block summaryD4{0xD4,2,7,8};summaryD4[22]=0xE0;summaryD4[23]=0x15;summaryD4[38]=0x00;summaryD4[39]=0x19;
+    auto axes=activeDpi(summaryD4,2);require(axes&&axes->x==5600&&axes->y==6400,"active DPI level 8 independent axes");
+    require(!activeDpi(summaryD4,1),"wrong DPI profile omitted");
+    require(!activeDpi(probeRequest(Probe::Dpi,2),2),"D4 echo omitted");
+    summaryD4[38]=summaryD4[39]=0;require(!activeDpi(summaryD4,2),"disabled active DPI omitted");
+    summaryD4[2]=8;require(!activeDpi(summaryD4,2),"invalid DPI level omitted");
     for(auto mode:{Mode::Cable,Mode::Receiver,Mode::Bluetooth}){
         require(supportsBattery(mode)==(mode!=Mode::Cable),"battery capability");
         require(supportsRate(mode)==(mode!=Mode::Bluetooth),"rate capability");
@@ -168,6 +180,41 @@ int main(){try{
         verified={};require(!pr.applyLevelXY(expandedRead,6,5600,5600,0xFF00FF,false,&verified),"no redundant expansion write");
         require(verified==expandedRead,"DPI no-op returns actual snapshot");
         require(std::count(m.sent.begin(),m.sent.end(),pack(expanded))==1,"unchanged DPI not written");
+    }
+    // Batch editor: switch active level, disable previous, edit other rows and RGB.
+    auto table=readDpiTable(limited);
+    table[1].x=table[1].y=0; // old active
+    table[0].x=900;table[0].y=1200;
+    table[6]={5600,6400,0x123456};table[7]={12800,12800,0xABCDEF};
+    const auto tableCommand=buildDpiTableWrite(limited,7,table,6);
+    auto tableRead=tableCommand;tableRead[0]=0xD4;tableRead[7]=static_cast<std::uint8_t>(tableRead[7]-0x80);
+    require(tableCommand[0]==0x54&&tableCommand[2]==6&&tableCommand[3]==8&&tableCommand[7]==0x96,"batch header and checksum");
+    require(readLe16(tableRead,10)==0&&readLe16(tableRead,26)==0&&readLe16(tableRead,8)==900&&readLe16(tableRead,24)==1200,"disable old active and edit other row");
+    require(readLe16(tableRead,20)==5600&&readLe16(tableRead,36)==6400&&readLe16(tableRead,22)==12800&&tableRead[58]==0x12&&tableRead[59]==0x34&&tableRead[60]==0x56,"enable both extra levels and RGB");
+    for(unsigned i=2;i<6;++i){require(readLe16(tableRead,8+2*i)==readLe16(limited,8+2*i)&&readLe16(tableRead,24+2*i)==readLe16(limited,24+2*i),"batch preserves unrelated axes");}
+    for(unsigned i=4;i<7;++i)require(tableRead[i]==limited[i],"batch preserves unknown header");
+    rejects([&]{buildDpiTableWrite(limited,7,table,1);});
+    rejects([&]{buildDpiTableWrite(limited,7,table,8);});
+    auto badTable=table;badTable[0].y=0;rejects([&]{buildDpiTableWrite(limited,7,badTable,6);});
+    badTable=table;badTable[0].x=777;rejects([&]{buildDpiTableWrite(limited,7,badTable,6);});
+    badTable=table;badTable[0].rgb=0x1000000;rejects([&]{buildDpiTableWrite(limited,7,badTable,6);});
+    badTable={};rejects([&]{buildDpiTableWrite(limited,7,badTable,0);});
+    for(auto mode:{Mode::Receiver,Mode::Cable,Mode::Bluetooth}){
+        Mock m;m.connection=mode;Protocol pr(m);
+        const auto reply=[&](const Block& b){if(mode==Mode::Receiver)m.read(b);else m.replies.push_back(pack(b));};
+        auto config=base;config[8]=7;
+        rejects([&]{pr.applyDpiTable(limited,table,1);});require(m.sent.empty(),"invalid batch rejected before I/O");
+        reply(config);reply(limited);reply(config);if(mode==Mode::Receiver)m.ready(false);reply(tableRead);reply(config);
+        Block verified{};require(pr.applyDpiTable(limited,table,6,&verified)&&verified==tableRead,"batch verified on each transport");
+        require(std::count(m.sent.begin(),m.sent.end(),pack(tableCommand))==1&&m.replies.empty(),"exactly one batch write");
+        reply(config);reply(tableRead);require(!pr.applyDpiTable(tableRead,table,6,&verified)&&verified==tableRead,"unchanged table omitted");
+        reply(config);reply(tableRead);rejects([&]{pr.applyDpiTable(limited,table,6);});
+        require(std::count(m.sent.begin(),m.sent.end(),pack(tableCommand))==1&&m.replies.empty(),"no write for stale or unchanged table");
+        // A mismatch after the write is an error, never an automatic retry.
+        Mock mismatch;mismatch.connection=mode;Protocol mp(mismatch);
+        const auto add=[&](const Block& b){if(mode==Mode::Receiver)mismatch.read(b);else mismatch.replies.push_back(pack(b));};
+        add(config);add(limited);add(config);if(mode==Mode::Receiver)mismatch.ready(false);add(limited);
+        rejects([&]{mp.applyDpiTable(limited,table,6);});require(std::count(mismatch.sent.begin(),mismatch.sent.end(),pack(tableCommand))==1,"mismatched readback not retried");
     }
     auto distinct=levels;distinct[24]^=1;rejects([&]{buildLevelWrite(distinct,7,0,750,0,false);});
     require(validButtonAction({0,0xE0,0xE1,0x29})&&validButtonAction({0x0B,4,255,255})&&validButtonAction({0,0,0,0}),"known button formats");

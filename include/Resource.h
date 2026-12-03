@@ -3,19 +3,14 @@
 #define IDC_CONTEXT 201
 #define IDC_ITEM 202
 #define IDC_VALUE 203
-#define IDC_EXTRA 204
-#define IDC_SELECT 205
 #define IDC_HINT 206
 #define IDC_READ 207
 #define IDC_APPLY 208
 #define IDC_RESULT 209
 #define IDC_LABEL_VALUE 210
-#define IDC_LABEL_EXTRA 211
 #define IDC_ACTION 212
 #define IDC_LABEL_ACTION 213
-#define IDC_COLOR_PICK 214
 #define IDD_DPI_EDITOR 215
-#define IDC_DPI_LEVELS 216
 
 #define IDD_GENERAL_EDITOR 217
 #define IDC_GEN_PROFILE 218
@@ -28,3 +23,10 @@
 #define IDC_GEN_STRAIGHT 225
 #define IDC_GEN_SLEEP_BT 226
 #define IDC_GEN_SLEEP_RF 227
+
+// Eight consecutive IDs per column in the DPI editor.
+#define IDC_DPI_ENABLED_BASE 300
+#define IDC_DPI_ACTIVE_BASE 310
+#define IDC_DPI_X_BASE 320
+#define IDC_DPI_Y_BASE 330
+#define IDC_DPI_RGB_BASE 340

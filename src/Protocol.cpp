@@ -115,34 +115,44 @@ Block buildLevelWrite(const Block& current,unsigned profile,unsigned level,unsig
     if(level<8&&readLe16(current,8+2*level)!=readLe16(current,24+2*level))throw std::runtime_error("Usa el editor X/Y para tablas distintas.");
     return buildLevelWriteXY(current,profile,level,dpi,dpi,rgb,select);
 }
-Block buildLevelWriteXY(const Block& current,unsigned profile,unsigned level,unsigned dpi,unsigned y,unsigned rgb,bool select){
-    if(profile>7||current[0]!=0xD4||current[1]!=profile||current[2]>7||level>=8||rgb>0xFFFFFF)throw std::runtime_error("D4 inválido.");
-    const auto old=readLe16(current,8+2*level);
-    const auto oldY=readLe16(current,24+2*level);
-    if((dpi==0)!=(y==0))throw std::runtime_error("Ambos ejes deben estar activos o deshabilitados.");
-    if(y>65535||(y!=oldY&&y!=0&&(y<400||y>12800||y%50)))throw std::runtime_error("DPI Y fuera del rango de prueba.");
-    if(dpi!=old&&dpi!=0&&(dpi<400||dpi>12800||dpi%50))throw std::runtime_error("DPI de prueba: 400-12800, pasos de 50.");
-    if(dpi>65535)throw std::runtime_error("DPI inválido.");
-    if(!dpi&&(select||current[2]==level))throw std::runtime_error("Selecciona otro nivel antes de deshabilitar el activo.");
-    Block b=current;b[0]=0x54;
-    // AJ159 APEX: factory D4 uses 06, while the eight-slot GearHub table
-    // uses 08 even with disabled levels. Expand only the known 06 layout;
-    // never shrink the field or guess how other layouts should be expanded.
-    if(dpi && level>=current[3]) {
-        if(current[3]!=6)throw std::runtime_error("Campo 03 de D4 desconocido; ampliación cancelada.");
-        b[3]=8;
+DpiTable readDpiTable(const Block& current){
+    if(current[0]!=0xD4||current[1]>7||current[2]>7)throw std::runtime_error("D4 inválido.");
+    DpiTable levels{};
+    for(unsigned i=0;i<levels.size();++i){
+        levels[i]={readLe16(current,8+2*i),readLe16(current,24+2*i),
+            (unsigned(current[40+3*i])<<16)|(unsigned(current[41+3*i])<<8)|current[42+3*i]};
     }
-    if(dpi && current[3]>8)throw std::runtime_error("Campo 03 de D4 desconocido; escritura cancelada.");
-    // An enabled DPI must have a value on both axes. Do not leave a table
-    // with no usable level or an active selection pointing at an empty slot.
-
-    for(unsigned o:{8u+2*level,24u+2*level}){const auto v=o<24?dpi:y;b[o]=static_cast<std::uint8_t>(v);b[o+1]=static_cast<std::uint8_t>(v>>8);}
-    for(unsigned j=0;j<3;++j)b[40+3*level+j]=static_cast<std::uint8_t>(rgb>>(16-8*j));
-    if(select)b[2]=static_cast<std::uint8_t>(level);
-    if(!readLe16(b,8+2*b[2])||!readLe16(b,24+2*b[2]))
-        throw std::runtime_error("El nivel DPI activo debe estar habilitado en ambos ejes.");
-    checksum(b);
-    return b;
+    return levels;
+}
+Block buildDpiTableWrite(const Block& current,unsigned profile,const DpiTable& levels,unsigned active){
+    const auto old=readDpiTable(current);
+    if(profile>7||current[1]!=profile||active>=levels.size())throw std::runtime_error("D4 o perfil inválido.");
+    Block b=current;b[0]=0x54;
+    for(unsigned i=0;i<levels.size();++i){
+        const auto& v=levels[i];
+        const auto valid=[](unsigned value,unsigned previous){return value<=65535&&(value==previous||value==0||(value>=400&&value<=12800&&value%50==0));};
+        if((v.x==0)!=(v.y==0)||!valid(v.x,old[i].x)||!valid(v.y,old[i].y)||v.rgb>0xFFFFFF)
+            throw std::runtime_error("Nivel "+std::to_string(i+1)+": ambos ejes en cero o DPI válidos (400–12800, paso 50).");
+        // Only expand the previously identified 06 layout. Never shrink.
+        if(v.x&&i>=b[3]){
+            if(b[3]!=6)throw std::runtime_error("Campo 03 de D4 desconocido; ampliación cancelada.");
+            b[3]=8;
+        }
+        if(v.x&&b[3]>8)throw std::runtime_error("Campo 03 de D4 desconocido; escritura cancelada.");
+        for(unsigned o:{8u+2*i,24u+2*i}){
+            const auto value=o<24?v.x:v.y;
+            b[o]=static_cast<std::uint8_t>(value);b[o+1]=static_cast<std::uint8_t>(value>>8);
+        }
+        for(unsigned j=0;j<3;++j)b[40+3*i+j]=static_cast<std::uint8_t>(v.rgb>>(16-8*j));
+    }
+    if(!levels[active].x||!levels[active].y)throw std::runtime_error("Elige un nivel activo habilitado.");
+    b[2]=static_cast<std::uint8_t>(active);checksum(b);return b;
+}
+Block buildLevelWriteXY(const Block& current,unsigned profile,unsigned level,unsigned dpi,unsigned y,unsigned rgb,bool select){
+    if(level>=8)throw std::runtime_error("Nivel DPI inválido.");
+    auto levels=readDpiTable(current);
+    levels[level]={dpi,y,rgb};
+    return buildDpiTableWrite(current,profile,levels,select?level:current[2]);
 }
 namespace {
 bool supportedKey(unsigned k){return (k>=4&&k<=0x2C)||(k>=0x3A&&k<=0x45)||(k>=0xE0&&k<=0xE7);}
@@ -259,10 +269,16 @@ bool Protocol::applyGeneral(const Block& snapshot,const GeneralValues& values,Bl
 bool Protocol::applyLevel(const Block& snapshot,unsigned level,unsigned dpi,unsigned rgb,bool select){
     return applyLevelXY(snapshot,level,dpi,dpi,rgb,select);
 }
-bool Protocol::applyLevelXY(const Block& snapshot,unsigned level,unsigned dpi,unsigned y,unsigned rgb,bool select,Block* verified){
+bool Protocol::applyDpiCommand(const Block& snapshot,const Block& command,Block* verified){
     const auto profile=readBlock()[8];const auto before=readProbe(Probe::Dpi,profile);
     if(snapshot[0]!=0xD4||before[0]!=0xD4||before[1]!=profile||!dpiEqual(before,snapshot))throw std::runtime_error("D4 o perfil cambió desde la lectura; vuelve a leer.");
-    return commitDpi(before,buildLevelWriteXY(before,profile,level,dpi,y,rgb,select),profile,verified);
+    return commitDpi(before,command,profile,verified);
+}
+bool Protocol::applyDpiTable(const Block& snapshot,const DpiTable& levels,unsigned active,Block* verified){
+    return applyDpiCommand(snapshot,buildDpiTableWrite(snapshot,snapshot[1],levels,active),verified);
+}
+bool Protocol::applyLevelXY(const Block& snapshot,unsigned level,unsigned dpi,unsigned y,unsigned rgb,bool select,Block* verified){
+    return applyDpiCommand(snapshot,buildLevelWriteXY(snapshot,snapshot[1],level,dpi,y,rgb,select),verified);
 }
 bool Protocol::commitButton(const Block& before,const Block& command,unsigned profile,unsigned slot,const ButtonAction& action){
     auto expected=before;

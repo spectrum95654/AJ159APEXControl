@@ -57,23 +57,25 @@ std::wstring execute(const std::wstring& cmd,int hz,Mode mode,int* observedRate,
     if(cmd==L"--set-profile"){if(hz<1||hz>8)throw std::runtime_error("Perfil: 1-8.");return changed(p.setProfile(static_cast<unsigned>(hz-1)));}
     if(cmd==L"--set-dpi1"){if(hz<400||hz>12800||hz%50)throw std::runtime_error("Prueba DPI 1: 400-12800, pasos de 50.");return changed(p.setDpi(0,static_cast<unsigned>(hz)));}
     if(cmd==L"--mute-forward"||cmd==L"--restore-forward")return changed(p.setForward(cmd==L"--mute-forward"));
+    std::optional<Block> lastStatus;
     const auto identityText=[&](){const auto b=p.identity();return L"Identificador interno candidato: ID"+std::to_wstring(decodeIdentity(b))+L"\r\n8F (identidad):\r\n"+hexBlock(b);};
-    const auto firmwareText=[&](){const auto b=p.firmware();const auto v=decodeFirmware(b,mode);const auto lo=v&255u;return L"Versión candidata: "+std::to_wstring(v>>8)+L"."+(lo<10?L"0":L"")+std::to_wstring(lo)+L"\r\n"+hexBlock(b);};
+    const auto firmwareText=[&](){const auto b=mode==Mode::Bluetooth&&lastStatus?*lastStatus:p.firmware();const auto v=decodeFirmware(b,mode);const auto lo=v&255u;return L"Versión candidata: "+std::to_wstring(v>>8)+L"."+(lo<10?L"0":L"")+std::to_wstring(lo)+L"\r\n"+hexBlock(b);};
     if(cmd==L"--identity")return identityText();
     if(cmd==L"--firmware")return firmwareText();
-    if(cmd==L"--device-info"){
-        std::wstring out=transport+L"\r\nAJ159 APEX - información de solo lectura.\r\n";
-        append(out,L"Identidad",identityText);
-        if(supportsFirmwareRead(mode))append(out,L"Firmware",firmwareText);
-        else out+=L"Firmware por receptor: pendiente de validación.\r\n";
-        return out+L"Referencia observada en la aplicacion AJAZZ: ID1755_V302 (no es una lectura de este dispositivo).\r\n";
-    }
     const auto status=[&]()->std::wstring{
         if(!supportsBattery(mode))return L"Batería USB: no disponible.\r\n";
-        const auto b=p.status();const auto battery=batteryPercent(mode,b);
+        const auto b=p.status();lastStatus=b;const auto battery=batteryPercent(mode,b);
         if(observedBattery)*observedBattery=battery;
         return statusText(mode,b,battery);
     };
+    if(cmd==L"--device-info"){
+        std::wstring out=transport+L"\r\nAJ159 APEX - información de solo lectura.\r\n";
+        append(out,L"Estado",status);
+        append(out,L"Identidad",identityText);
+        if(supportsFirmwareRead(mode))append(out,L"Firmware",firmwareText);
+        else out+=L"Firmware por receptor: pendiente de validación.\r\n";
+        return out+L"Referencia observada en la aplicación AJAZZ: ID1755_V302 (no es una lectura de este dispositivo).\r\n";
+    }
     const auto profileText=[&]()->std::wstring{if(mode==Mode::Receiver)return probeText(p,Probe::Profile);return L"Perfil activo (D3): "+std::to_wstring(p.readBlock()[8]+1)+L" de 8\r\n";};
     if(cmd==L"--sync-clock")return clock(p);
     if(cmd==L"--get-rate") {

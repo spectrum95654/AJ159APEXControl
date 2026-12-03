@@ -13,7 +13,7 @@
 #include <commctrl.h>
 namespace aj159apexcontrol {
 namespace {
-struct State { Mode mode; Editor editor; Block block{}; unsigned profile=0; bool loaded=false; };
+struct State { Mode mode; Editor editor; Block block{}; unsigned profile=0; bool loaded=false; DpiTable dpi{}; };
 struct Preset {const wchar_t* label; ButtonAction action;};
 constexpr Preset presets[]={
     {L"Personalizado (4 bytes HEX)",{}},{L"Deshabilitar",{0,0,0,0}},
@@ -29,99 +29,150 @@ void add(HWND w,int id,const wchar_t* s){SendDlgItemMessageW(w,id,CB_ADDSTRING,0
 void select(HWND w,int id,unsigned i){SendDlgItemMessageW(w,id,CB_SETCURSEL,i,0);}
 unsigned index(HWND w,int id,unsigned count){auto i=SendDlgItemMessageW(w,id,CB_GETCURSEL,0,0);if(i<0||static_cast<unsigned>(i)>=count)throw std::runtime_error("Selección inválida.");return static_cast<unsigned>(i);}
 std::wstring get(HWND w,int id){wchar_t b[128]{};GetDlgItemTextW(w,id,b,128);return b;}
-unsigned rgbValue(HWND w){auto s=get(w,IDC_EXTRA);if(s.size()==7&&s[0]==L'#')s.erase(0,1);if(s.size()!=6||s.find_first_not_of(L"0123456789abcdefABCDEF")!=std::wstring::npos)throw std::runtime_error("RGB: seis dígitos hexadecimales RRGGBB.");return static_cast<unsigned>(std::stoul(s,nullptr,16));}
 std::wstring hex(unsigned v,unsigned width){std::wostringstream o;o<<std::uppercase<<std::hex<<std::setw(width)<<std::setfill(L'0')<<v;return o.str();}
-void chooseDpiColor(HWND w){
-    const auto rgb=rgbValue(w);
+void chooseDpiColor(HWND w,State& s,unsigned row){
+    const auto rgb=s.dpi[row].rgb;
     static std::array<COLORREF,16> custom{};
     CHOOSECOLORW cc{};cc.lStructSize=sizeof(cc);cc.hwndOwner=w;
     cc.rgbResult=RGB((rgb>>16)&255,(rgb>>8)&255,rgb&255);
     cc.lpCustColors=custom.data();cc.Flags=CC_RGBINIT|CC_FULLOPEN;
     if(ChooseColorW(&cc)){
-        const auto color=(unsigned(GetRValue(cc.rgbResult))<<16)|(unsigned(GetGValue(cc.rgbResult))<<8)|unsigned(GetBValue(cc.rgbResult));
-        set(w,IDC_EXTRA,hex(color,6));
-    }else if(CommDlgExtendedError()!=0){throw std::runtime_error("No se pudo abrir el selector de colores.");}
+        s.dpi[row].rgb=(unsigned(GetRValue(cc.rgbResult))<<16)|(unsigned(GetGValue(cc.rgbResult))<<8)|unsigned(GetBValue(cc.rgbResult));
+        set(w,IDC_DPI_RGB_BASE+row,L"#"+hex(s.dpi[row].rgb,6));
+    }else if(CommDlgExtendedError()!=0)throw std::runtime_error("No se pudo abrir el selector de colores.");
 }
 std::wstring actionText(const ButtonAction& a){std::wstring s;for(auto v:a){if(!s.empty())s+=L" ";s+=hex(v,2);}return s;}
 ButtonAction parseAction(HWND w){std::wistringstream in(get(w,IDC_VALUE));std::wstring token;ButtonAction a{};for(auto& v:a){if(!(in>>token)||token.size()!=2||token.find_first_not_of(L"0123456789abcdefABCDEF")!=std::wstring::npos)throw std::runtime_error("Introduce exactamente 4 bytes HEX, separados por espacios.");v=static_cast<std::uint8_t>(std::stoul(token,nullptr,16));}if(in>>token)throw std::runtime_error("Demasiados bytes.");if(!validButtonAction(a))throw std::runtime_error("Asignación no validada. Usa una acción conocida.");return a;}
-unsigned selectedLevel(HWND w){
-    const auto i=SendDlgItemMessageW(w,IDC_DPI_LEVELS,LB_GETCURSEL,0,0);
-    return i>=0&&i<8?static_cast<unsigned>(i):0;
+struct WaitCursor { HCURSOR old=SetCursor(LoadCursorW(nullptr,IDC_WAIT)); ~WaitCursor(){SetCursor(old);} };
+std::wstring editorContext(Mode mode,const Block& d3){
+    auto text=std::wstring(modeName(mode))+L" | Perfil "+std::to_wstring(d3[8]+1);
+    if(supportsRate(mode))text+=L" | Frecuencia almacenada: "+std::to_wstring(decode(d3))+L" Hz";
+    return text;
 }
-unsigned dpiColor(const Block& b,unsigned i){return (unsigned(b[40+3*i])<<16)|(unsigned(b[41+3*i])<<8)|b[42+3*i];}
-void dpiTable(HWND w,const State& s,unsigned selected){
-    const auto list=GetDlgItem(w,IDC_DPI_LEVELS);
-    SendMessageW(list,WM_SETREDRAW,FALSE,0);
-    SendMessageW(list,LB_RESETCONTENT,0,0);
+bool checked(HWND w,int id){return IsDlgButtonChecked(w,id)==BST_CHECKED;}
+void dpiRowEnabled(HWND w,unsigned i,bool loaded){
+    const auto on=loaded&&checked(w,IDC_DPI_ENABLED_BASE+i);
+    for(int base:{IDC_DPI_X_BASE,IDC_DPI_Y_BASE,IDC_DPI_ACTIVE_BASE})EnableWindow(GetDlgItem(w,base+i),on);
+    for(int base:{IDC_DPI_ENABLED_BASE,IDC_DPI_RGB_BASE})EnableWindow(GetDlgItem(w,base+i),loaded);
+}
+void dpiEnabled(HWND w,State& s,bool enabled){
+    s.loaded=enabled;
+    for(unsigned i=0;i<8;++i)dpiRowEnabled(w,i,enabled);
+    EnableWindow(GetDlgItem(w,IDC_APPLY),enabled);
+}
+void dpiPopulate(HWND w,State& s){
+    s.dpi=readDpiTable(s.block);
     for(unsigned i=0;i<8;++i){
-        auto line=L"Nivel "+std::to_wstring(i+1)+L"\t";
-        if(s.loaded){
-            const auto x=readLe16(s.block,8+2*i),y=readLe16(s.block,24+2*i);
-            const wchar_t* status=(!x&&!y)?L"Deshabilitado":(!x||!y)?L"Inconsistente":s.block[2]==i?L"Activo":L"Habilitado";
-            line+=std::to_wstring(x)+L"\t"+std::to_wstring(y)+L"\t#"+hex(dpiColor(s.block,i),6)+L"\t"+status;
-        }else line+=L"—\t—\t—\tSin lectura";
-        SendMessageW(list,LB_ADDSTRING,0,reinterpret_cast<LPARAM>(line.c_str()));
+        const auto& row=s.dpi[i];
+        CheckDlgButton(w,IDC_DPI_ENABLED_BASE+i,(row.x||row.y)?BST_CHECKED:BST_UNCHECKED);
+        CheckDlgButton(w,IDC_DPI_ACTIVE_BASE+i,s.block[2]==i&&row.x&&row.y?BST_CHECKED:BST_UNCHECKED);
+        set(w,IDC_DPI_X_BASE+i,std::to_wstring(row.x));set(w,IDC_DPI_Y_BASE+i,std::to_wstring(row.y));
+        set(w,IDC_DPI_RGB_BASE+i,L"#"+hex(row.rgb,6));
     }
-    SendMessageW(list,LB_SETCURSEL,selected,0);
-    SendMessageW(list,WM_SETREDRAW,TRUE,0);
-    InvalidateRect(list,nullptr,TRUE);
+    dpiEnabled(w,s,true);
 }
-void invalidate(HWND w,State& s){
-    s.loaded=false;EnableWindow(GetDlgItem(w,IDC_APPLY),FALSE);EnableWindow(GetDlgItem(w,IDC_COLOR_PICK),FALSE);
-    if(s.editor==Editor::Dpi){
-        dpiTable(w,s,selectedLevel(w));
-        set(w,IDC_VALUE,L"");set(w,IDC_EXTRA,L"");CheckDlgButton(w,IDC_SELECT,BST_UNCHECKED);
-        for(int id:{IDC_VALUE,IDC_EXTRA,IDC_SELECT})EnableWindow(GetDlgItem(w,id),FALSE);
+unsigned dpiNumber(HWND w,int id){
+    const auto text=get(w,id);
+    if(text.empty()||text.size()>5||text.find_first_not_of(L"0123456789")!=std::wstring::npos)throw std::runtime_error("Introduce valores DPI numéricos.");
+    return static_cast<unsigned>(std::stoul(text));
+}
+DpiTable dpiDraft(HWND w,const State& s,unsigned& active){
+    auto values=s.dpi;active=8;
+    for(unsigned i=0;i<8;++i){
+        if(checked(w,IDC_DPI_ENABLED_BASE+i)){
+            values[i].x=dpiNumber(w,IDC_DPI_X_BASE+i);values[i].y=dpiNumber(w,IDC_DPI_Y_BASE+i);
+            if(!values[i].x||!values[i].y)throw std::runtime_error("Nivel "+std::to_string(i+1)+": introduce DPI X e Y mayores que cero.");
+        }else values[i].x=values[i].y=0;
+        if(checked(w,IDC_DPI_ACTIVE_BASE+i)){
+            if(active!=8)throw std::runtime_error("Selecciona un único nivel activo.");
+            active=i;
+        }
     }
+    if(active==8||!values[active].x||!values[active].y)throw std::runtime_error("Selecciona un nivel habilitado como activo.");
+    return values;
 }
-void visible(HWND w,int id,bool yes){ShowWindow(GetDlgItem(w,id),yes?SW_SHOW:SW_HIDE);}
-void populate(HWND w,State& s){
-    if(!s.loaded)return;
-    const unsigned i=s.editor==Editor::Dpi?selectedLevel(w):index(w,IDC_ITEM,4);
-    if(s.editor==Editor::Dpi){unsigned d=readLe16(s.block,8+2*i);set(w,IDC_VALUE,std::to_wstring(d)+L"/"+std::to_wstring(readLe16(s.block,24+2*i)));unsigned rgb=dpiColor(s.block,i);set(w,IDC_EXTRA,hex(rgb,6));CheckDlgButton(w,IDC_SELECT,s.block[2]==i?BST_CHECKED:BST_UNCHECKED);set(w,IDC_HINT,L"8 niveles. X/Y (ej. 800/1200); 0/0 = desactivar. 400-12800, paso 50. Los colores pueden afectar otros perfiles.");}
-    else{ButtonAction a{};std::copy_n(s.block.begin()+4*(i+1),4,a.begin());set(w,IDC_VALUE,actionText(a));unsigned p=0;for(unsigned j=1;j<sizeof(presets)/sizeof(presets[0]);++j)if(a==presets[j].action){p=j;break;}select(w,IDC_ACTION,p);set(w,IDC_HINT,L"HEX: 00 K1 K2 K3 (teclado); 0B K intervalo rep. (Rapid-fire). Izquierdo protegido.");}
-}
-void load(HWND w,State& s,Protocol& p){
-    const auto d3=p.readBlock();s.profile=d3[8];
-    if(s.editor==Editor::Dpi){s.block=p.readProbe(Probe::Dpi,s.profile);if(s.block[0]!=0xD4||s.block[1]!=s.profile||s.block[2]>7)throw std::runtime_error("D4 inválido.");}
-    else{auto b=p.readStableButtons(s.profile);if(!b.consistent)throw std::runtime_error("D0 inconsistente.");s.block=b.block;}
-    if(p.readBlock()[8]!=s.profile)throw std::runtime_error("El perfil cambió durante la lectura.");
-    const auto mode=modeName(s.mode);
-    std::wstring context=std::wstring(mode)+L" | Perfil "+std::to_wstring(s.profile+1);
-    if(supportsRate(s.mode))context+=L" | Frecuencia almacenada: "+std::to_wstring(decode(d3))+L" Hz"+(s.mode==Mode::Cable?L" (USB máx. 1000)":L"");
-    s.loaded=true;set(w,IDC_CONTEXT,context);
-    if(s.editor==Editor::Dpi){dpiTable(w,s,selectedLevel(w));for(int id:{IDC_VALUE,IDC_EXTRA,IDC_SELECT})EnableWindow(GetDlgItem(w,id),TRUE);}
-    populate(w,s);EnableWindow(GetDlgItem(w,IDC_APPLY),TRUE);EnableWindow(GetDlgItem(w,IDC_COLOR_PICK),s.editor==Editor::Dpi);
-}
-INT_PTR CALLBACK dialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
+INT_PTR CALLBACK dpiDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     auto* s=reinterpret_cast<State*>(GetWindowLongPtrW(w,DWLP_USER));
-    if(msg==WM_INITDIALOG){s=reinterpret_cast<State*>(lp);SetWindowLongPtrW(w,DWLP_USER,lp);SetWindowTextW(w,s->editor==Editor::Dpi?L"DPI y colores":L"Asignaciones de botones");
-        for(int id:{IDC_EXTRA,IDC_LABEL_EXTRA,IDC_SELECT,IDC_COLOR_PICK})visible(w,id,s->editor==Editor::Dpi);
-        for(int id:{IDC_ACTION,IDC_LABEL_ACTION})visible(w,id,s->editor==Editor::Buttons);
-        if(s->editor==Editor::Dpi){int tabs[]={46,106,166,230};SendDlgItemMessageW(w,IDC_DPI_LEVELS,LB_SETTABSTOPS,4,reinterpret_cast<LPARAM>(tabs));}
-        else{for(auto name:{L"Clic derecho (slot 1)",L"Clic central (slot 2)",L"Lateral delantero (slot 3)",L"Lateral trasero (slot 4)"})add(w,IDC_ITEM,name);for(const auto& p:presets)add(w,IDC_ACTION,p.label);select(w,IDC_ACTION,0);set(w,IDC_LABEL_VALUE,L"Bytes HEX");}
-        select(w,IDC_ITEM,0);SendDlgItemMessageW(w,IDC_VALUE,EM_SETLIMITTEXT,48,0);SendDlgItemMessageW(w,IDC_EXTRA,EM_SETLIMITTEXT,7,0);invalidate(w,*s);set(w,IDC_CONTEXT,L"Leyendo dispositivo...");PostMessageW(w,WM_COMMAND,MAKEWPARAM(IDC_READ,BN_CLICKED),0);return TRUE;}
+    if(msg==WM_INITDIALOG){
+        s=reinterpret_cast<State*>(lp);SetWindowLongPtrW(w,DWLP_USER,lp);
+        for(unsigned i=0;i<8;++i)for(int base:{IDC_DPI_X_BASE,IDC_DPI_Y_BASE})SendDlgItemMessageW(w,base+i,EM_SETLIMITTEXT,5,0);
+        dpiEnabled(w,*s,false);set(w,IDC_CONTEXT,L"Leyendo dispositivo...");PostMessageW(w,WM_COMMAND,MAKEWPARAM(IDC_READ,BN_CLICKED),0);return TRUE;
+    }
+    if(msg==WM_CLOSE){EndDialog(w,0);return TRUE;}
+    if(msg!=WM_COMMAND||!s)return FALSE;
+    const int id=LOWORD(wp);if(id==IDCANCEL){EndDialog(w,0);return TRUE;}
+    if(HIWORD(wp)!=BN_CLICKED)return FALSE;
+    if(id==IDC_READ){
+        try{
+            dpiEnabled(w,*s,false);WaitCursor cursor;OperationLock lock;Hid h(s->mode);Protocol p(h);
+            const auto d3=p.readBlock();s->profile=d3[8];s->block=p.readProbe(Probe::Dpi,s->profile);
+            if(s->block[0]!=0xD4||s->block[1]!=s->profile||s->block==probeRequest(Probe::Dpi,s->profile)||p.readBlock()[8]!=s->profile)throw std::runtime_error("D4 inválido o perfil cambiado.");
+            set(w,IDC_CONTEXT,editorContext(s->mode,d3));dpiPopulate(w,*s);set(w,IDC_RESULT,L"Modifica los niveles y pulsa Aplicar cambios.");
+        }catch(const std::exception& e){dpiEnabled(w,*s,false);set(w,IDC_CONTEXT,L"Sin lectura válida.");set(w,IDC_RESULT,L"ERROR: "+widen(e.what()));}
+        return TRUE;
+    }
+    if(!s->loaded)return FALSE;
+    if(id>=IDC_DPI_ENABLED_BASE&&id<IDC_DPI_ENABLED_BASE+8){
+        const auto i=static_cast<unsigned>(id-IDC_DPI_ENABLED_BASE);
+        if(!checked(w,id))CheckDlgButton(w,IDC_DPI_ACTIVE_BASE+i,BST_UNCHECKED);
+        dpiRowEnabled(w,i,true);return TRUE;
+    }
+    if(id>=IDC_DPI_ACTIVE_BASE&&id<IDC_DPI_ACTIVE_BASE+8){
+        // Checkbox appearance, mutually exclusive selection. No hardware writes.
+        const auto i=static_cast<unsigned>(id-IDC_DPI_ACTIVE_BASE);
+        for(unsigned j=0;j<8;++j)CheckDlgButton(w,IDC_DPI_ACTIVE_BASE+j,j==i?BST_CHECKED:BST_UNCHECKED);
+        return TRUE;
+    }
+    if(id>=IDC_DPI_RGB_BASE&&id<IDC_DPI_RGB_BASE+8){
+        try{chooseDpiColor(w,*s,static_cast<unsigned>(id-IDC_DPI_RGB_BASE));}catch(const std::exception& e){set(w,IDC_RESULT,L"ERROR: "+widen(e.what()));}return TRUE;
+    }
+    if(id!=IDC_APPLY)return FALSE;
+    DpiTable values{};unsigned active=8;
+    try{values=dpiDraft(w,*s,active);buildDpiTableWrite(s->block,s->profile,values,active);}
+    catch(const std::exception& e){set(w,IDC_RESULT,L"ERROR: "+widen(e.what()));return TRUE;}
+    try{
+        WaitCursor cursor;OperationLock lock;Hid h(s->mode);Protocol p(h);Block verified{};
+        const bool changed=p.applyDpiTable(s->block,values,active,&verified);
+        s->block=verified;dpiPopulate(w,*s);set(w,IDC_RESULT,changed?L"VERIFICADO por relectura. Tabla actualizada.":L"Sin cambios; no se envió escritura.");
+    }catch(const std::exception& e){dpiEnabled(w,*s,false);set(w,IDC_RESULT,L"ERROR: "+widen(e.what())+L"\r\nVuelve a leer antes de escribir.");}
+    return TRUE;
+}
+void buttonPopulate(HWND w,const State& s){
+    if(!s.loaded)return;
+    const auto i=index(w,IDC_ITEM,4);
+    ButtonAction a{};std::copy_n(s.block.begin()+4*(i+1),4,a.begin());set(w,IDC_VALUE,actionText(a));
+    unsigned preset=0;for(unsigned j=1;j<sizeof(presets)/sizeof(presets[0]);++j)if(a==presets[j].action){preset=j;break;}
+    select(w,IDC_ACTION,preset);
+}
+void buttonsEnabled(HWND w,State& s,bool enabled){s.loaded=enabled;for(int id:{IDC_ITEM,IDC_ACTION,IDC_VALUE,IDC_APPLY})EnableWindow(GetDlgItem(w,id),enabled);}
+INT_PTR CALLBACK buttonDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
+    auto* s=reinterpret_cast<State*>(GetWindowLongPtrW(w,DWLP_USER));
+    if(msg==WM_INITDIALOG){
+        s=reinterpret_cast<State*>(lp);SetWindowLongPtrW(w,DWLP_USER,lp);SetWindowTextW(w,L"Asignaciones de botones");
+        for(auto name:{L"Clic derecho (slot 1)",L"Clic central (slot 2)",L"Lateral delantero (slot 3)",L"Lateral trasero (slot 4)"})add(w,IDC_ITEM,name);
+        for(const auto& preset:presets)add(w,IDC_ACTION,preset.label);
+        select(w,IDC_ITEM,0);select(w,IDC_ACTION,0);SendDlgItemMessageW(w,IDC_VALUE,EM_SETLIMITTEXT,48,0);
+        set(w,IDC_HINT,L"Selecciona un botón y una acción, o introduce 4 bytes HEX. El clic izquierdo está protegido.");
+        buttonsEnabled(w,*s,false);set(w,IDC_CONTEXT,L"Leyendo dispositivo...");PostMessageW(w,WM_COMMAND,MAKEWPARAM(IDC_READ,BN_CLICKED),0);return TRUE;
+    }
     if(msg==WM_CLOSE){EndDialog(w,0);return TRUE;}
     if(msg!=WM_COMMAND||!s)return FALSE;
     const int id=LOWORD(wp),notify=HIWORD(wp);if(id==IDCANCEL){EndDialog(w,0);return TRUE;}
-    if(id==IDC_COLOR_PICK&&notify==BN_CLICKED&&s->loaded&&s->editor==Editor::Dpi){
-        try{chooseDpiColor(w);}catch(const std::exception& e){set(w,IDC_RESULT,L"ERROR: "+widen(e.what()));}
-        return TRUE;
-    }
     try{
-        if((id==IDC_ITEM&&notify==CBN_SELCHANGE)||(id==IDC_DPI_LEVELS&&notify==LBN_SELCHANGE)){populate(w,*s);return TRUE;}
-        if(id==IDC_ACTION&&notify==CBN_SELCHANGE&&s->loaded){auto i=index(w,IDC_ACTION,static_cast<unsigned>(sizeof(presets)/sizeof(presets[0])));if(i)set(w,IDC_VALUE,actionText(presets[i].action));return TRUE;}
+        if(id==IDC_ITEM&&notify==CBN_SELCHANGE){buttonPopulate(w,*s);return TRUE;}
+        if(id==IDC_ACTION&&notify==CBN_SELCHANGE&&s->loaded){const auto i=index(w,IDC_ACTION,static_cast<unsigned>(sizeof(presets)/sizeof(presets[0])));if(i)set(w,IDC_VALUE,actionText(presets[i].action));return TRUE;}
         if(id!=IDC_READ&&id!=IDC_APPLY)return FALSE;
         if(id==IDC_APPLY&&!s->loaded)return TRUE;
-        if(id==IDC_APPLY&&MessageBoxW(w,L"¿Aplicar el cambio seleccionado? Se verificará mediante relectura.",L"Confirmar escritura",MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2)!=IDYES)return TRUE;
-        const auto prev=SetCursor(LoadCursorW(nullptr,IDC_WAIT));struct Cursor {HCURSOR old;~Cursor(){SetCursor(old);}} cursor{prev};
-        OperationLock lock;Hid h(s->mode);Protocol p(h);
-        if(id==IDC_READ){invalidate(w,*s);load(w,*s,p);set(w,IDC_RESULT,s->editor==Editor::Dpi?L"Lectura correcta. Selecciona una fila para editar su DPI y color.":L"Lectura correcta. Edita un campo y aplica. No hay escrituras automáticas.");return TRUE;}
-        const unsigned i=s->editor==Editor::Dpi?selectedLevel(w):index(w,IDC_ITEM,4);bool changed=false;
-        if(s->editor==Editor::Dpi){auto v=get(w,IDC_VALUE);auto slash=v.find(L'/');auto axis=[](const std::wstring& t){if(t.empty()||t.size()>5||t.find_first_not_of(L"0123456789")!=std::wstring::npos)throw std::runtime_error("DPI: introduce X/Y.");return static_cast<unsigned>(std::stoul(t));};auto x=axis(v.substr(0,slash));auto y=slash==std::wstring::npos?x:axis(v.substr(slash+1));Block verified{};changed=p.applyLevelXY(s->block,i,x,y,rgbValue(w),IsDlgButtonChecked(w,IDC_SELECT)==BST_CHECKED,&verified);s->block=verified;dpiTable(w,*s,i);populate(w,*s);set(w,IDC_RESULT,changed?L"VERIFICADO por relectura. Tabla actualizada.":L"Sin cambios; no se envió escritura.");return TRUE;}
-        else changed=p.applyButton(s->profile,s->block,i+1,parseAction(w));
-        invalidate(w,*s);set(w,IDC_RESULT,changed?L"VERIFICADO por relectura. Pulsa Leer dispositivo antes de otra escritura.":L"Sin cambios; no se envió escritura. Pulsa Leer dispositivo.");return TRUE;
-    }catch(const std::exception& e){invalidate(w,*s);std::wstring t=L"ERROR: ";t+=widen(e.what());t+=L"\r\nVuelve a leer antes de intentar otra escritura.";set(w,IDC_RESULT,t);return TRUE;}
+        WaitCursor cursor;OperationLock lock;Hid h(s->mode);Protocol p(h);
+        if(id==IDC_READ){
+            buttonsEnabled(w,*s,false);const auto d3=p.readBlock();s->profile=d3[8];const auto b=p.readStableButtons(s->profile);
+            if(!b.consistent||p.readBlock()[8]!=s->profile)throw std::runtime_error("D0 inconsistente o perfil cambiado.");
+            s->block=b.block;set(w,IDC_CONTEXT,editorContext(s->mode,d3));buttonsEnabled(w,*s,true);buttonPopulate(w,*s);set(w,IDC_RESULT,L"Selecciona una acción y pulsa Aplicar cambio.");return TRUE;
+        }
+        const auto i=index(w,IDC_ITEM,4);const auto action=parseAction(w);
+        const bool changed=p.applyButton(s->profile,s->block,i+1,action);
+        buttonsEnabled(w,*s,false);set(w,IDC_RESULT,changed?L"VERIFICADO por relectura. Pulsa Leer dispositivo antes de otra escritura.":L"Sin cambios. Pulsa Leer dispositivo.");return TRUE;
+    }catch(const std::exception& e){buttonsEnabled(w,*s,false);set(w,IDC_RESULT,L"ERROR: "+widen(e.what())+L"\r\nVuelve a leer antes de escribir.");return TRUE;}
 }
 // Native controls represent the same eight D3 fields as the protocol.
 constexpr int generalIds[]={IDC_GEN_DEBOUNCE,IDC_GEN_PROFILE,IDC_GEN_SCROLL,IDC_GEN_RIPPLE,IDC_GEN_LOD,IDC_GEN_STRAIGHT,IDC_GEN_SLEEP_BT,IDC_GEN_SLEEP_RF};
@@ -203,8 +254,7 @@ INT_PTR CALLBACK generalDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     const int id=LOWORD(wp);if(id==IDCANCEL){EndDialog(w,0);return TRUE;}
     if(id!=IDC_READ&&id!=IDC_APPLY)return FALSE;
     if(id==IDC_APPLY&&!s->loaded)return TRUE;
-    if(id==IDC_APPLY&&MessageBoxW(w,L"¿Aplicar los cambios de configuración? Se verificará el bloque D3.",L"Confirmar escritura",MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2)!=IDYES)return TRUE;
-    const auto prev=SetCursor(LoadCursorW(nullptr,IDC_WAIT));struct Cursor {HCURSOR old;~Cursor(){SetCursor(old);}} cursor{prev};
+    WaitCursor cursor;
     try{
         OperationLock lock;Hid h(s->mode);Protocol p(h);
         if(id==IDC_READ){generalEnabled(w,*s,false);s->block=p.readBlock();generalPopulate(w,*s);set(w,IDC_RESULT,L"Lectura correcta. Cambia los ajustes y pulsa Aplicar cambios.");}
@@ -213,5 +263,5 @@ INT_PTR CALLBACK generalDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     return TRUE;
 }
 }
-void openEditor(HWND owner,Mode mode,Editor editor){State state{mode,editor};if(DialogBoxParamW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(editor==Editor::General?IDD_GENERAL_EDITOR:editor==Editor::Dpi?IDD_DPI_EDITOR:IDD_EDITOR),owner,editor==Editor::General?generalDialog:dialog,reinterpret_cast<LPARAM>(&state))==-1)MessageBoxW(owner,L"No se pudo abrir el editor.",L"AJ159APEXControl",MB_OK|MB_ICONERROR);}
+void openEditor(HWND owner,Mode mode,Editor editor){State state{mode,editor};if(DialogBoxParamW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(editor==Editor::General?IDD_GENERAL_EDITOR:editor==Editor::Dpi?IDD_DPI_EDITOR:IDD_EDITOR),owner,editor==Editor::General?generalDialog:editor==Editor::Dpi?dpiDialog:buttonDialog,reinterpret_cast<LPARAM>(&state))==-1)MessageBoxW(owner,L"No se pudo abrir el editor.",L"AJ159APEXControl",MB_OK|MB_ICONERROR);}
 }

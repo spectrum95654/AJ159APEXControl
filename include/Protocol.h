@@ -49,6 +49,10 @@ using ButtonAction = std::array<std::uint8_t,4>;
 Block buildSettingWrite(const Block& current,Setting setting,unsigned value);
 unsigned settingValue(const Block& current,Setting setting);
 Block buildGeneralWrite(const Block& current,const GeneralValues& values);
+struct DpiLevel { unsigned x=0, y=0, rgb=0; };
+using DpiTable = std::array<DpiLevel,8>;
+DpiTable readDpiTable(const Block& current);
+Block buildDpiTableWrite(const Block& current,unsigned profile,const DpiTable& levels,unsigned active);
 Block buildLevelWrite(const Block& current,unsigned profile,unsigned level,unsigned dpi,unsigned rgb,bool select);
 Block buildLevelWriteXY(const Block& current,unsigned profile,unsigned level,unsigned x,unsigned y,unsigned rgb,bool select);
 bool validButtonAction(const ButtonAction& action) noexcept;
@@ -67,6 +71,7 @@ class Protocol {
     bool commitSetting(const Block& before,Setting setting,unsigned value);
     bool commitConfig(const Block& before,const Block& command,Block* verified=nullptr);
     bool commitDpi(const Block& before,const Block& command,unsigned profile,Block* verified=nullptr);
+    bool applyDpiCommand(const Block& snapshot,const Block& command,Block* verified);
     bool commitButton(const Block& before,const Block& command,unsigned profile,unsigned slot,const ButtonAction& action);
 public:
     explicit Protocol(Transport& t):io(t){}
@@ -91,6 +96,7 @@ public:
     Block factoryReset();
     Block firmware();
     Block identity();
+    bool applyDpiTable(const Block& snapshot,const DpiTable& levels,unsigned active,Block* verified=nullptr);
     bool applyLevelXY(const Block& snapshot,unsigned level,unsigned x,unsigned y,unsigned rgb,bool select,Block* verified=nullptr);
     void syncClock(unsigned year,unsigned month,unsigned day,unsigned hour,unsigned minute,unsigned second);
 };

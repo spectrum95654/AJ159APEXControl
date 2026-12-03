@@ -1,5 +1,27 @@
 # Historial de cambios
 
+## 0.1.16
+
+- Tabla DPI editable de ocho filas con casillas de habilitación y selección activa exclusiva, campos X/Y y botón de color nativo.
+- Escritura agrupada `54` con validación conjunta, detección de cambios externos y relectura. Permite cambiar el nivel activo y deshabilitar el anterior en la misma operación.
+- Comparte el constructor y la verificación D4 entre interfaz y consola; evita escrituras sin cambios y reintentos automáticos.
+- Editor de botones más compacto; conserva los controles generales y las restricciones por transporte.
+- README y protocolo actualizados; `build.yml` sin cambios. Pendientes MSVC y pruebas físicas.
+
+## 0.1.15
+
+- Elimina los cuadros de confirmación de frecuencia, DPI, botones, configuración general y activación del reloj automático. Aplicar sigue siendo una acción explícita; las validaciones y relecturas permanecen intactas.
+- Conserva las advertencias del reset de fábrica y la desinstalación, así como los mensajes de error.
+- README actualizado; `build.yml` sin cambios.
+
+## 0.1.14
+
+- Cabecera de estado con DPI activos X/Y y LOD junto a versión y batería. Valida el perfil y el índice D4; muestra un guion si no hay lectura válida.
+- Diagnóstico plegable mediante un botón; conserva el resultado de operaciones en ambos modos.
+- Estado e información del equipo unificados, reutilizando 77 para batería y firmware Bluetooth cuando corresponde.
+- Lecturas puntuales al actualizar y cerrar editores; sin temporizador ni proceso residente. Pruebas de decodificación y descarte de datos anteriores.
+- `build.yml` sin cambios. Pendientes pruebas de interfaz y hardware en Windows.
+
 ## 0.1.13
 
 - Frecuencia leída automáticamente a partir del D3 existente en la detección; elimina el botón Leer Hz de la ventana principal.
