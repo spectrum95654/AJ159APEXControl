@@ -21,7 +21,9 @@ int main(){try{
     Devices devices;unsigned calls=0;
     chooseDevice(devices,[&](Mode){++calls;return true;});
     require(!devices.active&&calls==0,"no interface means no probe");
+    devices.rate=8000;devices.battery=99;
     devices.count={1,1,1};chooseDevice(devices,[&](Mode){++calls;return true;});
+    require(!devices.rate&&!devices.battery,"discard previous transport data");
     require(devices.active==Mode::Cable&&calls==1&&devices.base(),"USB priority and independent base");
     calls=0;chooseDevice(devices,[&](Mode mode){++calls;return mode==Mode::Bluetooth;});
     require(devices.active==Mode::Bluetooth&&calls==3,"fallback to responsive Bluetooth");
@@ -69,6 +71,14 @@ int main(){try{
     }
     Mock invalid;Protocol ip(invalid);rejects([&]{ip.readProbe(static_cast<Probe>(0x54));});rejects([&]{ip.readProbe(Probe::Dpi,8);});require(invalid.sent.empty(),"reject unapproved probe before I/O");
     Block status{};status[2]=62;status[5]=1;status[6]=2;require(batteryAvailable(status),"observed F7");status[2]=101;require(!batteryAvailable(status),"invalid battery");status[2]=61;status[5]=0;require(!batteryAvailable(status),"unavailable mouse");
+    status[5]=1;require(batteryPercent(Mode::Receiver,status)==61,"receiver battery percent");
+    status[2]=0;require(batteryPercent(Mode::Receiver,status)==0,"receiver zero battery valid");
+    status[0]=1;require(!batteryPercent(Mode::Receiver,status),"receiver reading state not battery");
+    require(!batteryPercent(Mode::Cable,status),"USB battery hidden");
+    require(batteryPercent(Mode::Bluetooth,Block{0x77,97})==97,"BLE battery percent");
+    require(batteryPercent(Mode::Bluetooth,Block{0x77,0})==0,"BLE zero battery valid");
+    require(!batteryPercent(Mode::Bluetooth,Block{0x88,97}),"BLE sleep no battery");
+    require(!batteryPercent(Mode::Bluetooth,Block{0x77,101}),"BLE invalid percent");
     Block dpi{};dpi[8]=0xC2;dpi[9]=1;require(readLe16(dpi,8)==450,"DPI little endian");rejects([&]{readLe16(dpi,63);});
     Block d0{0x01,0x00,0xF0,0x00,0x01,0x00,0xF1,0x00,0x01,0x00,0xF2,0x00,0x00,0xE0,0xE1,0x29,
         0x01,0x00,0xF3,0x00,0x14,0x00,0x00,0x00};
@@ -151,10 +161,12 @@ int main(){try{
         auto profileD3=base;profileD3[8]=7;
         reply(profileD3);reply(limited);reply(profileD3);if(mode==Mode::Receiver)m.ready(false);
         reply(expandedRead);reply(profileD3);
-        Protocol pr(m);require(pr.applyLevelXY(limited,6,5600,5600,0xFF00FF,false),"verified DPI expansion");
+        Protocol pr(m);Block verified{};require(pr.applyLevelXY(limited,6,5600,5600,0xFF00FF,false,&verified),"verified DPI expansion");
+        require(verified==expandedRead,"DPI table refresh uses verified snapshot");
         require(std::count(m.sent.begin(),m.sent.end(),pack(expanded))==1&&m.replies.empty(),"one expansion write and complete readback");
         reply(profileD3);reply(expandedRead);
-        require(!pr.applyLevelXY(expandedRead,6,5600,5600,0xFF00FF,false),"no redundant expansion write");
+        verified={};require(!pr.applyLevelXY(expandedRead,6,5600,5600,0xFF00FF,false,&verified),"no redundant expansion write");
+        require(verified==expandedRead,"DPI no-op returns actual snapshot");
         require(std::count(m.sent.begin(),m.sent.end(),pack(expanded))==1,"unchanged DPI not written");
     }
     auto distinct=levels;distinct[24]^=1;rejects([&]{buildLevelWrite(distinct,7,0,750,0,false);});
@@ -173,6 +185,26 @@ int main(){try{
         reply(profileD3);reply(d0);reply(d0);reply(profileD3);route();auto buttonAfter=d0;buttonAfter[16]=3;buttonAfter[17]=0;buttonAfter[18]=0xE9;buttonAfter[19]=0;reply(buttonAfter);reply(buttonAfter);reply(profileD3);
         require(pr.applyButton(7,d0,4,{3,0,0xE9,0}),"verified editor button");
         require(m.replies.empty(),"simulation consumed expected responses");
+    }
+    // Native general editor: aggregate only changed fields in one verified D3 write.
+    GeneralValues values{};for(std::size_t i=0;i<GeneralFields.size();++i)values[i]=settingValue(settings,GeneralFields[i]);
+    const auto unchangedValues=values;
+    values[0]=5;values[1]=3;values[2]=21;values[3]=1;values[4]=2;values[5]=1;values[6]=120;values[7]=60;
+    auto batch=buildGeneralWrite(settings,values);
+    auto expectedBatch=settings;expectedBatch[0]=0x53;expectedBatch[7]=0xAC;expectedBatch[10]=5;expectedBatch[8]=3;expectedBatch[15]=21;expectedBatch[12]|=4;expectedBatch[0x34]=2;expectedBatch[0x35]=1;expectedBatch[0x28]=120;expectedBatch[0x29]=0;expectedBatch[0x2C]=60;expectedBatch[0x2D]=0;
+    require(batch==expectedBatch,"batch preserves all unrelated bytes and rate");
+    auto invalidValues=values;invalidValues[0]=11;rejects([&]{buildGeneralWrite(settings,invalidValues);});
+    invalidValues=values;invalidValues[6]=42;rejects([&]{buildGeneralWrite(settings,invalidValues);});
+    auto noChange=buildGeneralWrite(settings,unchangedValues);require(std::equal(noChange.begin()+8,noChange.end(),settings.begin()+8),"unknown unchanged values preserved");
+    for(auto mode:{Mode::Receiver,Mode::Cable,Mode::Bluetooth}){
+        Mock m;m.connection=mode;auto reply=[&](const Block& b){if(mode==Mode::Receiver)m.read(b);else m.replies.push_back(pack(b));};
+        Protocol pr(m);Block verified{};auto after=batch;after[0]=0xD3;after[7]=0x2C;
+        reply(settings);if(mode==Mode::Receiver)m.ready(false);reply(after);
+        require(pr.applyGeneral(settings,values,&verified)&&verified==after,"verified batch D3");
+        reply(after);require(!pr.applyGeneral(after,values,&verified)&&verified==after,"batch no-op snapshot");
+        reply(after);rejects([&]{pr.applyGeneral(settings,values);});
+        reply(after);rejects([&]{pr.applyGeneral(after,invalidValues);});
+        require(std::count_if(m.sent.begin(),m.sent.end(),[](const Report& r){return r[1]==0x53;})==1&&m.replies.empty(),"only one D3 write; stale or invalid data denied");
     }
     // CLI and GUI must use the same builder and confirm the selected profile.
     for(auto mode:{Mode::Receiver,Mode::Cable,Mode::Bluetooth}){

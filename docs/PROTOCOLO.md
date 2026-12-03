@@ -49,6 +49,8 @@ Desde la v0.1.9 se permite ampliar 06 a 08 cuando se habilita un nivel 7 u 8. No
 
 ## D3 — configuración
 
+El editor general agrupa los cambios en un único bloque `53`, reutilizando los constructores de cada campo. Compara el D3 recién leído con la instantánea del editor, conserva los campos no modificados, valida los valores cambiados y confirma la escritura mediante D3. Si no hay diferencias no escribe. La escritura conjunta está comprobada con respuestas simuladas; falta validación física.
+
 08 perfil activo; 09 frecuencia; 0A debounce; 0C bit 2 Ripple; 0F Scroll Emulation; 28–29 suspensión BLE; 2C–2D suspensión 2.4 GHz; 34 LOD; 35 Straight Correction. 0E (intervalo de doble clic) y 10 (retardo de vibración) se muestran como brutos. El editor conserva los bytes desconocidos.
 
 ## D0 — asignaciones

@@ -12,7 +12,10 @@ namespace {
 
 std::wstring hexBlock(const Block& b){std::wostringstream s;s<<std::uppercase<<std::hex<<std::setfill(L'0');for(unsigned i=0;i<b.size();++i){if(i%16==0)s<<std::setw(2)<<i<<L": ";s<<std::setw(2)<<static_cast<unsigned>(b[i])<<(i%16==15?L"\r\n":L" ");}return s.str();}
 std::wstring clock(Protocol& p){SYSTEMTIME t{};GetLocalTime(&t);p.syncClock(t.wYear,t.wMonth,t.wDay,t.wHour,t.wMinute,t.wSecond);wchar_t b[96]{};swprintf_s(b,L"Hora local enviada: %04u-%02u-%02u %02u:%02u:%02u",static_cast<unsigned>(t.wYear),static_cast<unsigned>(t.wMonth),static_cast<unsigned>(t.wDay),static_cast<unsigned>(t.wHour),static_cast<unsigned>(t.wMinute),static_cast<unsigned>(t.wSecond));return b;}
-std::wstring statusText(const Block& b){return L"F7 (estado bruto):\r\n"+hexBlock(b)+L"Batería: "+(batteryAvailable(b)?std::to_wstring(b[2])+L" % (última respuesta HID válida)":L"No disponible / respuesta no válida")+L"\r\n";}
+std::wstring statusText(Mode mode,const Block& b,std::optional<unsigned> battery){
+    const auto label=mode==Mode::Receiver?L"F7 (estado bruto):\r\n":L"77 (estado Bluetooth):\r\n";
+    return label+hexBlock(b)+L"Batería: "+(battery?std::to_wstring(*battery)+L" % (última respuesta HID válida)":L"No disponible / respuesta no válida")+L"\r\n";
+}
 std::wstring d3Text(const Block& b){return L"D3 (configuración):\r\n"+hexBlock(b)+describeD3(b);}
 std::wstring probeText(Protocol& p,Probe probe,unsigned profile=0){
     Block b{};StableButtons stable{};
@@ -28,7 +31,8 @@ std::wstring probeText(Protocol& p,Probe probe,unsigned profile=0){
 }
 template<class F> void append(std::wstring& out,const wchar_t* label,F f){try{out+=f();}catch(const std::exception& e){out+=std::wstring(label)+L": ERROR: "+widen(e.what())+L"\r\n";}out+=L"\r\n";}
 }
-std::wstring execute(const std::wstring& cmd,int hz,Mode mode,int* observedRate){
+std::wstring execute(const std::wstring& cmd,int hz,Mode mode,int* observedRate,std::optional<unsigned>* observedBattery){
+    if(observedBattery)observedBattery->reset();
     if(cmd==L"--enable-clock-task"){enableClockTask();return L"Tarea activada. Se ejecuta al iniciar sesión, reanudar y desbloquear. Usa Sincronizar ahora para la primera prueba.";}
     if(cmd==L"--disable-clock-task"){disableClockTask();return L"Tarea AJ159APEXControl eliminada (o ya ausente).";}
     if(cmd!=L"--list"&&cmd!=L"--sync-clock"&&cmd!=L"--get-rate"&&cmd!=L"--set-rate"&&cmd!=L"--status"&&cmd!=L"--diagnostic"&&cmd!=L"--get-d3"&&cmd!=L"--get-dpi"&&cmd!=L"--get-buttons"&&cmd!=L"--get-profile"&&cmd!=L"--diagnostic-all"&&cmd!=L"--set-debounce"&&cmd!=L"--set-profile"&&cmd!=L"--set-dpi1"&&cmd!=L"--mute-forward"&&cmd!=L"--restore-forward"&&cmd!=L"--firmware"&&cmd!=L"--identity"&&cmd!=L"--device-info") throw std::runtime_error("Comando desconocido.");
@@ -64,7 +68,12 @@ std::wstring execute(const std::wstring& cmd,int hz,Mode mode,int* observedRate)
         else out+=L"Firmware por receptor: pendiente de validación.\r\n";
         return out+L"Referencia observada en la aplicacion AJAZZ: ID1755_V302 (no es una lectura de este dispositivo).\r\n";
     }
-    const auto status=[&]()->std::wstring{if(!supportsBattery(mode))return L"Batería USB: no disponible.\r\n";auto b=p.status();if(mode==Mode::Receiver)return statusText(b);return L"77 (estado Bluetooth):\r\n"+hexBlock(b)+L"Batería: "+(b[0]==0x77&&b[1]<=100?std::to_wstring(b[1])+L" %":L"No disponible")+L"\r\n";};
+    const auto status=[&]()->std::wstring{
+        if(!supportsBattery(mode))return L"Batería USB: no disponible.\r\n";
+        const auto b=p.status();const auto battery=batteryPercent(mode,b);
+        if(observedBattery)*observedBattery=battery;
+        return statusText(mode,b,battery);
+    };
     const auto profileText=[&]()->std::wstring{if(mode==Mode::Receiver)return probeText(p,Probe::Profile);return L"Perfil activo (D3): "+std::to_wstring(p.readBlock()[8]+1)+L" de 8\r\n";};
     if(cmd==L"--sync-clock")return clock(p);
     if(cmd==L"--get-rate") {

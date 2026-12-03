@@ -1,5 +1,20 @@
 # Historial de cambios
 
+## 0.1.13
+
+- Frecuencia leída automáticamente a partir del D3 existente en la detección; elimina el botón Leer Hz de la ventana principal.
+- Vista simultánea de ocho niveles DPI con X/Y, RGB y estado; actualización con el bloque D4 verificado, sin una lectura extra para refrescar la tabla.
+- Editor general con deslizadores, listas y casillas nativas; una sola escritura D3 por conjunto de cambios, con comprobación previa y posterior. Se conservan campos no modificados y se omiten escrituras redundantes.
+- Carga automática de editores, documentación actualizada y pruebas de regresión. Pendientes MSVC y pruebas físicas de la interfaz y escritura conjunta.
+- `build.yml` sin cambios.
+
+## 0.1.12
+
+- Batería junto a la versión, oculta por USB y sin valor cuando no hay respuesta válida. Reutiliza F7/77 de la detección automática y las lecturas de estado. Sin sondeo periódico.
+- Selector RGB nativo de Windows en el editor DPI; no escribe hasta confirmar el cambio.
+- Decodificación de batería compartida y pruebas de valores válidos, inválidos, suspensión y USB.
+- `build.yml` sin cambios: toma la versión de CMake.
+
 ## 0.1.11
 
 - Refactoriza las rutas de escritura de configuración, DPI y botones; la interfaz y la consola comparten las verificaciones. Se conserva la ruta especial del reset.

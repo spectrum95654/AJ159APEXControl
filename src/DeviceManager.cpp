@@ -20,16 +20,31 @@ Devices detectDevices(bool probe){
     chooseDevice(result,[&](Mode mode){
         try{
             Hid h(mode,list);Protocol p(h);
-            if(mode==Mode::Cable){p.readBlock();return true;}
+            if(mode==Mode::Cable){const auto d3=p.readBlock();try{result.rate=decode(d3);}catch(const std::exception&){}return true;}
             if(mode==Mode::Receiver){
-                if(!looksLikeStatus(p.status()))return false;
+                const auto status=p.status();
+                if(!looksLikeStatus(status))return false;
                 // A cached F7 alone does not prove that the mouse is reachable.
-                p.readBlock();
+                const auto d3=p.readBlock();
+                try{result.rate=decode(d3);}catch(const std::exception&){}
+                result.battery=batteryPercent(mode,status);
                 return true;
             }
-            return p.status()[0]==0x77;
+            const auto status=p.status();
+            if(status[0]!=0x77)return false;
+            result.battery=batteryPercent(mode,status);
+            return true;
         }catch(const std::exception&){return false;}
     });
     return result;
+}
+std::optional<int> readDeviceRate(Mode mode){
+    if(!supportsRate(mode))return std::nullopt;
+    OperationLock lock;Hid h(mode);Protocol p(h);return p.readRate();
+}
+std::optional<unsigned> readDeviceBattery(Mode mode){
+    if(!supportsBattery(mode))return std::nullopt;
+    OperationLock lock;Hid h(mode);Protocol p(h);
+    return batteryPercent(mode,p.status());
 }
 }

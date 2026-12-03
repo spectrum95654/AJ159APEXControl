@@ -30,6 +30,11 @@ bool looksLikeStatus(const Block& b) noexcept {
 bool batteryAvailable(const Block& b) noexcept {
     return b[0]==0 && looksLikeStatus(b);
 }
+std::optional<unsigned> batteryPercent(Mode mode,const Block& b) noexcept {
+    if(mode==Mode::Receiver&&batteryAvailable(b))return b[2];
+    if(mode==Mode::Bluetooth&&b[0]==0x77&&b[1]<=100)return b[1];
+    return std::nullopt;
+}
 unsigned readLe16(const Block& b,std::size_t offset) {
     if(offset>=b.size()-1) throw std::runtime_error("Offset fuera del bloque.");
     return static_cast<unsigned>(b[offset]) | (static_cast<unsigned>(b[offset+1])<<8);
@@ -96,6 +101,15 @@ Block buildSettingWrite(const Block& current,Setting setting,unsigned value){
         unsigned o=setting==Setting::SleepBluetooth?0x28:0x2C;b[o]=static_cast<std::uint8_t>(value);b[o+1]=static_cast<std::uint8_t>(value>>8);break;}
     default:throw std::runtime_error("Parámetro desconocido.");
     }checksum(b);return b;
+}
+Block buildGeneralWrite(const Block& current,const GeneralValues& values){
+    Block b=current;
+    for(std::size_t i=0;i<GeneralFields.size();++i){
+        if(settingValue(current,GeneralFields[i])==values[i])continue;
+        b[0]=0xD3;
+        b=buildSettingWrite(b,GeneralFields[i],values[i]);
+    }
+    b[0]=0x53;checksum(b);return b;
 }
 Block buildLevelWrite(const Block& current,unsigned profile,unsigned level,unsigned dpi,unsigned rgb,bool select){
     if(level<8&&readLe16(current,8+2*level)!=readLe16(current,24+2*level))throw std::runtime_error("Usa el editor X/Y para tablas distintas.");
@@ -192,25 +206,30 @@ bool Protocol::setRate(int hz) {
 }
 void Protocol::writeBlock(const Block& command){if(io.mode()==Mode::Receiver)route();io.send(pack(command));io.delay(150);}
 bool Protocol::commitSetting(const Block& before,Setting setting,unsigned value) {
-    const auto command=buildSettingWrite(before,setting,value);
-    if(dataEqual(command,before))return false;
+    return commitConfig(before,buildSettingWrite(before,setting,value));
+}
+bool Protocol::commitConfig(const Block& before,const Block& command,Block* verified){
+    if(dataEqual(command,before)){if(verified)*verified=before;return false;}
     const int rate=decode(before);
     if(io.mode()==Mode::Cable&&rate>1000)
         throw std::runtime_error("D3 contiene una frecuencia superior al límite USB; ajústala primero.");
     writeBlock(command);
-    if(!dataEqual(readBlock(),command))
+    const auto after=readBlock();
+    if(!dataEqual(after,command))
         throw std::runtime_error("Escritura intentada; D3 no coincide. No se revierte automáticamente.");
+    if(verified)*verified=after;
     return true;
 }
 bool Protocol::setDebounce(unsigned ms){return commitSetting(readBlock(),Setting::Debounce,ms);}
 bool Protocol::setProfile(unsigned profile){return commitSetting(readBlock(),Setting::Profile,profile);}
-bool Protocol::commitDpi(const Block& before,const Block& command,unsigned profile) {
-    if(dpiEqual(before,command))return false;
+bool Protocol::commitDpi(const Block& before,const Block& command,unsigned profile,Block* verified) {
+    if(dpiEqual(before,command)){if(verified)*verified=before;return false;}
     if(readBlock()[8]!=profile)throw std::runtime_error("El perfil cambió antes de escribir.");
     writeBlock(command);
     const auto after=readProbe(Probe::Dpi,profile);
     if(after[0]!=0xD4||!dpiEqual(after,command)||readBlock()[8]!=profile)
         throw std::runtime_error("Escritura intentada; D4 no coincide. No se revierte automáticamente.");
+    if(verified)*verified=after;
     return true;
 }
 bool Protocol::setDpi(unsigned level,unsigned dpi){
@@ -231,13 +250,19 @@ bool Protocol::applySetting(const Block& snapshot,Setting setting,unsigned value
         throw std::runtime_error("D3 cambió desde la lectura; vuelve a leer.");
     return commitSetting(before,setting,value);
 }
+bool Protocol::applyGeneral(const Block& snapshot,const GeneralValues& values,Block* verified){
+    const auto before=readBlock();
+    if(snapshot[0]!=0xD3||!dataEqual(before,snapshot))
+        throw std::runtime_error("D3 cambió desde la lectura; vuelve a leer.");
+    return commitConfig(before,buildGeneralWrite(before,values),verified);
+}
 bool Protocol::applyLevel(const Block& snapshot,unsigned level,unsigned dpi,unsigned rgb,bool select){
     return applyLevelXY(snapshot,level,dpi,dpi,rgb,select);
 }
-bool Protocol::applyLevelXY(const Block& snapshot,unsigned level,unsigned dpi,unsigned y,unsigned rgb,bool select){
+bool Protocol::applyLevelXY(const Block& snapshot,unsigned level,unsigned dpi,unsigned y,unsigned rgb,bool select,Block* verified){
     const auto profile=readBlock()[8];const auto before=readProbe(Probe::Dpi,profile);
     if(snapshot[0]!=0xD4||before[0]!=0xD4||before[1]!=profile||!dpiEqual(before,snapshot))throw std::runtime_error("D4 o perfil cambió desde la lectura; vuelve a leer.");
-    return commitDpi(before,buildLevelWriteXY(before,profile,level,dpi,y,rgb,select),profile);
+    return commitDpi(before,buildLevelWriteXY(before,profile,level,dpi,y,rgb,select),profile,verified);
 }
 bool Protocol::commitButton(const Block& before,const Block& command,unsigned profile,unsigned slot,const ButtonAction& action){
     auto expected=before;

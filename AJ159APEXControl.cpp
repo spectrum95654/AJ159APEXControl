@@ -10,6 +10,7 @@
 #include <hidsdi.h>
 #include <shellapi.h>
 #include <commdlg.h>
+#include <commctrl.h>
 #include <map>
 #include <array>
 #include <sstream>
@@ -22,14 +23,21 @@
 #include <utility>
 namespace {
 using aj159apexcontrol::widen;
-constexpr int Read=101, Apply=102, Sync=103, Inspect=104, List=105, Enable=106, Disable=107, Rate=108, Output=109, Status=110, Dpi=111, Buttons=112, Profile=113, All=114, Save=115, Compare=116, D3=117, ModeBox=118, Firmware=124, GeneralEditor=126, DpiEditor=127, ButtonEditor=128, FactoryReset=129, RefreshButton=130, RateLabel=131, Credits=132;
+constexpr int Apply=102, Sync=103, Inspect=104, List=105, Enable=106, Disable=107, Rate=108, Output=109, Status=110, Dpi=111, Buttons=112, Profile=113, All=114, Save=115, Compare=116, D3=117, ModeBox=118, Firmware=124, GeneralEditor=126, DpiEditor=127, ButtonEditor=128, FactoryReset=129, RefreshButton=130, RateLabel=131, Credits=132;
 using aj159apexcontrol::Mode;
-HWND combo=nullptr,output=nullptr,modeBox=nullptr,connection=nullptr,clockStatus=nullptr;
+HWND combo=nullptr,output=nullptr,modeBox=nullptr,connection=nullptr,clockStatus=nullptr,batteryLabel=nullptr;
 HDEVNOTIFY notifications=nullptr;
 std::optional<Mode> active;
 constexpr UINT Refresh=WM_APP+1, Startup=WM_APP+2;
 Mode selectedMode(){return active.value_or(Mode::Receiver);}
-bool refreshDevices(HWND w){
+void showBattery(std::optional<unsigned> value){
+    const bool visible=active&&aj159apexcontrol::supportsBattery(*active);
+    const auto text=value?L"Batería: "+std::to_wstring(*value)+L" %":std::wstring(L"Batería: —");
+    SetWindowTextW(batteryLabel,text.c_str());
+    ShowWindow(batteryLabel,visible?SW_SHOW:SW_HIDE);
+}
+void selectRate(int hz);
+bool refreshDevices(HWND w,bool manualStatus=false){
     const auto previous=active;
     const auto n=SendMessageW(modeBox,CB_GETCURSEL,0,0);
     aj159apexcontrol::Devices devices;
@@ -43,13 +51,24 @@ bool refreshDevices(HWND w){
         status+=devices.base()?L" | Base: conectada":L" | Base: no disponible";
     }catch(const std::exception& e){active.reset();status=L"Detección: "+widen(e.what());}
     SetWindowTextW(connection,status.c_str());
+    if(n==0||!active||!aj159apexcontrol::supportsBattery(*active)){showBattery(devices.battery);}
+    else if(manualStatus||previous!=active){
+        std::optional<unsigned> value;
+        try{value=aj159apexcontrol::readDeviceBattery(*active);}catch(const std::exception&){}
+        showBattery(value);
+    }
     const bool rate=active&&aj159apexcontrol::supportsRate(*active);
     if(previous!=active||SendMessageW(combo,CB_GETCOUNT,0,0)==0){
         SendMessageW(combo,CB_RESETCONTENT,0,0);
         if(rate)for(int hz:aj159apexcontrol::Rates){if(!aj159apexcontrol::supportsRate(*active,hz))continue;auto t=std::to_wstring(hz);SendMessageW(combo,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(t.c_str()));}
     }
+    if(rate&&(manualStatus||previous!=active||SendMessageW(combo,CB_GETCURSEL,0,0)==CB_ERR)){
+        auto observed=devices.rate;
+        if(n!=0){try{observed=aj159apexcontrol::readDeviceRate(*active);}catch(const std::exception&){observed.reset();}}
+        selectRate(observed.value_or(0));
+    }
     // Hide unavailable controls rather than offering unsupported settings.
-    for(int id:{RateLabel,Rate,Read,Apply}){
+    for(int id:{RateLabel,Rate,Apply}){
         const auto c=GetDlgItem(w,id);ShowWindow(c,rate?SW_SHOW:SW_HIDE);EnableWindow(c,rate);
     }
     for(int id:{Inspect,D3,Dpi,Buttons,Profile,All,GeneralEditor,DpiEditor,ButtonEditor,FactoryReset})EnableWindow(GetDlgItem(w,id),active.has_value());
@@ -98,9 +117,13 @@ void perform(const wchar_t* cmd,int hz=0) {
     show(L"Operando... (mueve el mouse si está suspendido)");
     UpdateWindow(output);
     HCURSOR old=SetCursor(LoadCursorW(nullptr,IDC_WAIT));
+    const std::wstring_view command(cmd);
+    const bool readsBattery=command==L"--status"||command==L"--diagnostic"||command==L"--diagnostic-all";
     try {
         int observedRate=0;
-        auto result=aj159apexcontrol::execute(cmd,hz,selectedMode(),&observedRate);
+        std::optional<unsigned> observedBattery;
+        auto result=aj159apexcontrol::execute(cmd,hz,selectedMode(),&observedRate,readsBattery?&observedBattery:nullptr);
+        if(readsBattery)showBattery(observedBattery);
         if(observedRate)selectRate(observedRate);
         // Only diagnostics containing raw blocks need the comparison parser.
         if(result.find(L"00: ")!=std::wstring::npos) {
@@ -114,6 +137,7 @@ void perform(const wchar_t* cmd,int hz=0) {
         }
         show(result);
     } catch(const std::exception& e) {
+        if(readsBattery)showBattery(std::nullopt);
         if(std::wstring_view(cmd)==L"--get-rate"||std::wstring_view(cmd)==L"--set-rate")selectRate(0);
         show(L"ERROR: "+widen(e.what()));
     }
@@ -134,14 +158,15 @@ void syncGuiClock(bool manual){
     }
 }
 LRESULT CALLBACK wnd(HWND w,UINT m,WPARAM wp,LPARAM lp){switch(m){case WM_CREATE:{
-    control(w,L"STATIC",L"AJAZZ AJ159 APEX  |  AJ159APEXControl v" AJ_VERSION_WIDE,0,16,14,560,22);
+    control(w,L"STATIC",L"AJAZZ AJ159 APEX  |  AJ159APEXControl v" AJ_VERSION_WIDE,0,16,14,410,22);
+    batteryLabel=control(w,L"STATIC",L"Batería: —",SS_LEFT,432,14,280,22);
+    ShowWindow(batteryLabel,SW_HIDE);
     control(w,L"BUTTON",L"Actualizar",WS_TABSTOP,728,10,116,28,RefreshButton);
     connection=control(w,L"STATIC",L"Detectando...",0,16,42,812,22);
     // Left: everyday configuration. Right: engineering and diagnostic tools.
     control(w,L"BUTTON",L"Configuración del mouse",BS_GROUPBOX,12,70,344,228);
-    control(w,L"STATIC",L"Frecuencia almacenada (Hz)",0,26,94,310,20,RateLabel);
-    combo=control(w,L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_VSCROLL|WS_TABSTOP,26,116,90,210,Rate);
-    control(w,L"BUTTON",L"Leer",WS_TABSTOP,124,115,94,28,Read);
+    control(w,L"STATIC",L"Frecuencia de sondeo (Hz)",0,26,94,310,20,RateLabel);
+    combo=control(w,L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_VSCROLL|WS_TABSTOP,26,116,196,210,Rate);
     control(w,L"BUTTON",L"Aplicar",WS_TABSTOP,226,115,114,28,Apply);
     control(w,L"BUTTON",L"General / perfiles",WS_TABSTOP,26,153,314,32,GeneralEditor);
     control(w,L"BUTTON",L"DPI y colores",WS_TABSTOP,26,191,314,32,DpiEditor);
@@ -179,12 +204,12 @@ LRESULT CALLBACK wnd(HWND w,UINT m,WPARAM wp,LPARAM lp){switch(m){case WM_CREATE
 case Startup:{
     syncGuiClock(false);
     MSG pending{};while(PeekMessageW(&pending,w,Refresh,Refresh,PM_REMOVE)){}
-    refreshDevices(w);return 0;}
+    refreshDevices(w,true);return 0;}
 case WM_DEVICECHANGE:if(wp==DBT_DEVICEARRIVAL||wp==DBT_DEVICEREMOVECOMPLETE||wp==DBT_DEVNODES_CHANGED)PostMessageW(w,Refresh,0,0);break;
 case WM_ACTIVATE:if(LOWORD(wp)!=WA_INACTIVE&&output)PostMessageW(w,Refresh,0,0);break;
-case Refresh:{MSG pending{};while(PeekMessageW(&pending,w,Refresh,Refresh,PM_REMOVE)){}if(IsWindowEnabled(w))refreshDevices(w);return 0;}
+case Refresh:{MSG pending{};while(PeekMessageW(&pending,w,Refresh,Refresh,PM_REMOVE)){}if(IsWindowEnabled(w))refreshDevices(w,true);return 0;}
 case WM_COMMAND:
-    if(LOWORD(wp)==ModeBox&&HIWORD(wp)==CBN_SELCHANGE){refreshDevices(w);return 0;}
+    if(LOWORD(wp)==ModeBox&&HIWORD(wp)==CBN_SELCHANGE){refreshDevices(w,true);return 0;}
     if(HIWORD(wp)!=BN_CLICKED)break;
     {const int id=LOWORD(wp);
     if(id==Credits){
@@ -197,7 +222,7 @@ case WM_COMMAND:
                      L"Cr\u00e9ditos - AJ159APEXControl",MB_OK|MB_ICONINFORMATION);
         return 0;
     }
-    if(id==RefreshButton){refreshDevices(w);return 0;}
+    if(id==RefreshButton){refreshDevices(w,true);return 0;}
     if(id!=List&&id!=Save&&id!=Compare&&id!=Enable&&id!=Disable&&id!=Sync){
         const bool unchanged=refreshDevices(w);
         if(!active||!IsWindowEnabled(GetDlgItem(w,id))){show(L"Transporte no disponible. Mueve el mouse y reintenta.");return 0;}
@@ -221,14 +246,13 @@ case WM_COMMAND:
         SetCursor(old);return 0;
     }
     case Firmware:perform(L"--device-info");return 0;
-    case Read:perform(L"--get-rate");return 0;
     case Apply:{auto i=SendMessageW(combo,CB_GETCURSEL,0,0);if(i<0){show(L"Selecciona primero una frecuencia.");return 0;}if(static_cast<std::size_t>(i)<aj159apexcontrol::Rates.size()&&MessageBoxW(w,L"¿Cambiar la frecuencia configurada? Se verificará el bloque D3 después de escribir.",L"AJ159APEXControl",MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2)==IDYES)perform(L"--set-rate",aj159apexcontrol::Rates[static_cast<std::size_t>(i)]);return 0;}
     case Sync:syncGuiClock(true);return 0;case List:perform(L"--list");return 0;case Inspect:perform(L"--diagnostic");return 0;case Status:perform(L"--status");return 0;
     case Enable:if(MessageBoxW(w,L"Guarda este EXE en una ruta fija. Desactiva antes la tarea AJAZZ antigua. ¿Registrar la sincronización automática para esta cuenta?",L"AJ159APEXControl",MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2)==IDYES)perform(L"--enable-clock-task");return 0;
     case D3:perform(L"--get-d3");return 0;case Dpi:perform(L"--get-dpi");return 0;case Buttons:perform(L"--get-buttons");return 0;case Profile:perform(L"--get-profile");return 0;case All:perform(L"--diagnostic-all");return 0;case Save:saveOutput(w);return 0;case Compare:show(lastDiff);return 0;
     case Disable:perform(L"--disable-clock-task");return 0;}break;
 case WM_DESTROY:if(notifications)UnregisterDeviceNotification(notifications);PostQuitMessage(0);return 0;}return DefWindowProcW(w,m,wp,lp);}
-int gui(HINSTANCE instance,int showCmd){WNDCLASSEXW wc{};wc.cbSize=sizeof(wc);wc.lpfnWndProc=wnd;wc.hInstance=instance;wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);wc.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(IDI_APP_ICON));wc.hIconSm=static_cast<HICON>(LoadImageW(instance,MAKEINTRESOURCEW(IDI_APP_ICON),IMAGE_ICON,GetSystemMetrics(SM_CXSMICON),GetSystemMetrics(SM_CYSMICON),LR_SHARED));wc.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_BTNFACE+1);wc.lpszClassName=L"AJ159APEXControlWindow";if(!RegisterClassExW(&wc))return 1;DWORD style=WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX;RECT r{0,0,860,570};AdjustWindowRect(&r,style,FALSE);HWND w=CreateWindowW(wc.lpszClassName,L"AJ159APEXControl - AJ159 APEX",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,nullptr,nullptr,instance,nullptr);if(!w)return 1;ShowWindow(w,showCmd);MSG msg{};BOOL rc;while((rc=GetMessageW(&msg,nullptr,0,0))>0){if(!IsDialogMessageW(w,&msg)){TranslateMessage(&msg);DispatchMessageW(&msg);}}return rc==-1?1:static_cast<int>(msg.wParam);}
+int gui(HINSTANCE instance,int showCmd){INITCOMMONCONTROLSEX controls{sizeof(INITCOMMONCONTROLSEX),ICC_BAR_CLASSES};if(!InitCommonControlsEx(&controls))return 1;WNDCLASSEXW wc{};wc.cbSize=sizeof(wc);wc.lpfnWndProc=wnd;wc.hInstance=instance;wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);wc.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(IDI_APP_ICON));wc.hIconSm=static_cast<HICON>(LoadImageW(instance,MAKEINTRESOURCEW(IDI_APP_ICON),IMAGE_ICON,GetSystemMetrics(SM_CXSMICON),GetSystemMetrics(SM_CYSMICON),LR_SHARED));wc.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_BTNFACE+1);wc.lpszClassName=L"AJ159APEXControlWindow";if(!RegisterClassExW(&wc))return 1;DWORD style=WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX;RECT r{0,0,860,570};AdjustWindowRect(&r,style,FALSE);HWND w=CreateWindowW(wc.lpszClassName,L"AJ159APEXControl - AJ159 APEX",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,nullptr,nullptr,instance,nullptr);if(!w)return 1;ShowWindow(w,showCmd);MSG msg{};BOOL rc;while((rc=GetMessageW(&msg,nullptr,0,0))>0){if(!IsDialogMessageW(w,&msg)){TranslateMessage(&msg);DispatchMessageW(&msg);}}return rc==-1?1:static_cast<int>(msg.wParam);}
 }
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int showCmd){
     int argc=0;LPWSTR* argv=CommandLineToArgvW(GetCommandLineW(),&argc);if(!argv)return 1;int result=0;

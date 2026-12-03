@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <stdexcept>
 #include <initializer_list>
+#include <optional>
 namespace aj159apexcontrol {
 using Block = std::array<std::uint8_t,64>;
 using Report = std::array<std::uint8_t,65>;
@@ -34,6 +35,7 @@ Report pack(const Block& b);
 Block probeRequest(Probe probe,unsigned profile=0);
 bool looksLikeStatus(const Block& b) noexcept;
 bool batteryAvailable(const Block& b) noexcept;
+std::optional<unsigned> batteryPercent(Mode mode,const Block& b) noexcept;
 unsigned readLe16(const Block& b,std::size_t offset);
 Report clockPacket(unsigned year,unsigned month,unsigned day,unsigned hour,unsigned minute,unsigned second);
 int decode(const Block& b);
@@ -41,9 +43,12 @@ Block buildWrite(const Block& current,int hz);
 Block buildD3Write(const Block& current,unsigned offset,unsigned value);
 Block buildDpiWrite(const Block& current,unsigned profile,unsigned level,unsigned dpi);
 enum class Setting { Debounce, Profile, Scroll, Ripple, Lod, Straight, SleepBluetooth, SleepReceiver };
+inline constexpr std::array<Setting,8> GeneralFields{Setting::Debounce,Setting::Profile,Setting::Scroll,Setting::Ripple,Setting::Lod,Setting::Straight,Setting::SleepBluetooth,Setting::SleepReceiver};
+using GeneralValues=std::array<unsigned,GeneralFields.size()>;
 using ButtonAction = std::array<std::uint8_t,4>;
 Block buildSettingWrite(const Block& current,Setting setting,unsigned value);
 unsigned settingValue(const Block& current,Setting setting);
+Block buildGeneralWrite(const Block& current,const GeneralValues& values);
 Block buildLevelWrite(const Block& current,unsigned profile,unsigned level,unsigned dpi,unsigned rgb,bool select);
 Block buildLevelWriteXY(const Block& current,unsigned profile,unsigned level,unsigned x,unsigned y,unsigned rgb,bool select);
 bool validButtonAction(const ButtonAction& action) noexcept;
@@ -60,7 +65,8 @@ class Protocol {
     StableButtons stableButtons(unsigned profile,bool legacyRoute);
     void writeBlock(const Block& command);
     bool commitSetting(const Block& before,Setting setting,unsigned value);
-    bool commitDpi(const Block& before,const Block& command,unsigned profile);
+    bool commitConfig(const Block& before,const Block& command,Block* verified=nullptr);
+    bool commitDpi(const Block& before,const Block& command,unsigned profile,Block* verified=nullptr);
     bool commitButton(const Block& before,const Block& command,unsigned profile,unsigned slot,const ButtonAction& action);
 public:
     explicit Protocol(Transport& t):io(t){}
@@ -78,13 +84,14 @@ public:
     bool setForward(bool mute);
     // Editors use a fresh snapshot and refuse stale changes.
     bool applySetting(const Block& snapshot,Setting setting,unsigned value);
+    bool applyGeneral(const Block& snapshot,const GeneralValues& values,Block* verified=nullptr);
     bool applyLevel(const Block& snapshot,unsigned level,unsigned dpi,unsigned rgb,bool select);
     bool applyButton(unsigned profile,const Block& snapshot,unsigned slot,const ButtonAction& action);
     // Explicit global reset. No legacy F6/FE routing, no automatic retry.
     Block factoryReset();
     Block firmware();
     Block identity();
-    bool applyLevelXY(const Block& snapshot,unsigned level,unsigned x,unsigned y,unsigned rgb,bool select);
+    bool applyLevelXY(const Block& snapshot,unsigned level,unsigned x,unsigned y,unsigned rgb,bool select,Block* verified=nullptr);
     void syncClock(unsigned year,unsigned month,unsigned day,unsigned hour,unsigned minute,unsigned second);
 };
 }

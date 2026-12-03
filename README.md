@@ -2,7 +2,7 @@
 
 **Configurador independiente para el mouse AJAZZ AJ159 APEX.**
 
-Windows 10/11 x64 · C++17 y Win32 nativo · Español · **v0.1.11 (experimental)**
+Windows 10/11 x64 · C++17 y Win32 nativo · Español · **v0.1.13 (experimental)**
 
 Desarrollado por **Abel Elias Ledo Amachi (By Abel Ledo)** — **Spectrum Engineer Technologies**.
 
@@ -25,13 +25,14 @@ La tabla describe el alcance del código, no una certificación de todas las ope
 
 El reloj de la base TFT es independiente del transporte del mouse.
 
-## Novedades de la v0.1.11
+## Novedades de la v0.1.13
 
-- Verificación compartida de escrituras D3, D4 y D0 entre la interfaz y los comandos de consola.
-- El botón **Leer** actualiza el selector con la frecuencia consultada, sin otra lectura HID. Se descartan ecos repetidos de D0.
-- Textos, mensajes de error y exportación de diagnósticos revisados; conversión UTF-8 compartida.
-- Una única versión de compilación en `CMakeLists.txt`, utilizada por la interfaz, los recursos del ejecutable, el instalador y los nombres de los paquetes de CI.
-- Conserva los ocho niveles DPI, la disposición configuración/diagnóstico, el icono, los créditos, el reset y las tareas de reloj.
+- La frecuencia se carga al detectar el mouse, reutilizando D3 en modo automático. Se elimina el botón «Leer» de la ventana principal.
+- El editor DPI muestra los ocho niveles, sus valores X/Y, el color RGB y su estado. Se carga al abrirse y actualiza la tabla con la relectura verificada de cada cambio.
+- El editor general muestra los ocho ajustes simultáneamente, con listas desplegables, deslizadores y casillas nativas. Los cambios se aplican en un único bloque D3, previa confirmación.
+- Los editores se cargan al abrirse. No se escriben ajustes al seleccionar una opción o mover un control.
+- Se mantienen el selector RGB, la batería junto a la versión, el icono, los créditos y la sincronización automática. No se añaden temporizadores ni procesos residentes.
+- `build.yml` no cambia; la versión procede de CMake.
 
 Consulta [CHANGELOG.md](CHANGELOG.md) para el historial completo.
 
@@ -41,8 +42,8 @@ Los binarios se generan mediante GitHub Actions. El archivo de fuentes no contie
 
 | Paquete | Uso |
 |---|---|
-| `AJ159APEXControl_v0.1.11_Portable_x64.zip` | Extraer y ejecutar `AJ159APEXControl.exe`. No registra tareas por defecto. |
-| `AJ159APEXControl_v0.1.11_Setup_x64.exe` | Instalar, actualizar o desinstalar para la cuenta actual. Habilita la tarea de sincronización del reloj. |
+| `AJ159APEXControl_v0.1.13_Portable_x64.zip` | Extraer y ejecutar `AJ159APEXControl.exe`. No registra tareas por defecto. |
+| `AJ159APEXControl_v0.1.13_Setup_x64.exe` | Instalar, actualizar o desinstalar para la cuenta actual. Habilita la tarea de sincronización del reloj. |
 | `SHA256SUMS.txt` | Verificar la integridad de los paquetes. |
 
 El instalador nativo utiliza `%LOCALAPPDATA%\AJ159APEXControl`, crea un acceso directo en el menú Inicio y registra la desinstalación en Windows. No requiere elevación por defecto. Cierra la aplicación antes de actualizar o desinstalar; no se fuerza la interrupción de operaciones HID. Si no se puede programar el borrado de la copia temporal del desinstalador, se muestra su ruta para eliminarla manualmente.
@@ -50,8 +51,8 @@ El instalador nativo utiliza `%LOCALAPPDATA%\AJ159APEXControl`, crea un acceso d
 1. Cierra GearHub, el configurador de AJAZZ y cualquier otra herramienta que acceda al mouse.
 2. Abre la aplicación y deja el transporte en **Automático**. Si el mouse está suspendido o cambiaste su interruptor, muévelo y pulsa **Actualizar**.
 3. Usa el panel de configuración de la izquierda. El panel de diagnóstico y selección manual está a la derecha.
-4. Abre el editor correspondiente y pulsa **Leer dispositivo**. Selecciona el ajuste, introduce el valor y pulsa **Aplicar cambio**.
-5. Confirma la escritura. Después de aplicarla, vuelve a leer antes de realizar otra modificación.
+4. Abre el editor correspondiente: los valores se leen automáticamente. Modifica los ajustes y pulsa **Aplicar cambio** o **Aplicar cambios**.
+5. Confirma la escritura. DPI y General conservan la relectura verificada; en Botones, vuelve a leer antes de otra escritura. Si falla una verificación, actualiza antes de reintentar.
 
 La detección automática utiliza eventos de Windows y verificaciones puntuales (prioridad USB, 2.4 GHz, Bluetooth). Si hay varias interfaces del mismo transporte, se rechaza la selección automática; desconecta otros dispositivos compatibles o utiliza la selección manual si es inequívoca. La presencia de la base no garantiza que el mouse esté conectado por 2.4 GHz.
 
@@ -59,18 +60,20 @@ La detección automática utiliza eventos de Windows y verificaciones puntuales 
 
 ### Frecuencia de sondeo
 
-Pulsa **Leer** para consultar y seleccionar la frecuencia almacenada; elige un valor compatible y pulsa **Aplicar**. USB admite 125, 250, 500 y 1000 Hz. El receptor admite además 2000, 4000 y 8000 Hz. Bluetooth no permite cambiarla.
+La frecuencia almacenada se selecciona automáticamente al abrir la aplicación o actualizar la detección. Elige un valor compatible y pulsa **Aplicar**; la selección por sí sola no escribe. Si la lectura es inválida, no se muestra un valor inventado. USB admite 125, 250, 500 y 1000 Hz. El receptor admite además 2000, 4000 y 8000 Hz. Bluetooth no permite cambiarla.
 
 ### DPI y colores
 
-El editor admite los niveles 1–8. Introduce `5600` para configurar ambos ejes por igual o `800/1200` para X/Y independientes. El rango conservador de edición es 400–12800 DPI, en pasos de 50; no representa los límites máximos del sensor. Un valor existente fuera de ese rango puede conservarse.
+El editor muestra los niveles 1–8 simultáneamente. Selecciona una fila para modificar sus valores o su color. La tabla se actualiza tras verificar cada cambio. Introduce `5600` para configurar ambos ejes por igual o `800/1200` para X/Y independientes. El rango conservador de edición es 400–12800 DPI, en pasos de 50; no representa los límites máximos del sensor. Un valor existente fuera de ese rango puede conservarse.
 
 - `0/0`: deshabilitar el nivel seleccionado. Ambos ejes se habilitan o deshabilitan juntos.
-- `RRGGBB`: color RGB, por ejemplo `FF0000`. Los colores pueden afectar a otros perfiles.
+- `RRGGBB`: color RGB, por ejemplo `FF0000`. Pulsa **Elegir color...** para abrir el selector nativo de Windows o introduce el código manualmente. Aceptar en el selector no escribe en el mouse; pulsa **Aplicar cambio** para confirmar. Los colores pueden afectar a otros perfiles.
 - **Seleccionar como DPI activo**: seleccionar un nivel habilitado. No se puede deshabilitar el nivel activo ni dejar la tabla sin un nivel activo válido.
 - Desde la v0.1.9 se permite ampliar el campo de tabla D4 de `06` a `08` al habilitar el nivel 7 u 8. La regla está probada con datos simulados; falta confirmar físicamente esta transición tras un reset.
 
 ### General / perfiles
+
+Los ajustes se leen al abrir y se muestran juntos. Debounce y Scroll Emulation usan deslizadores, los perfiles, LOD y suspensión usan listas y las correcciones usan casillas. Pulsa **Aplicar cambios** para validar y escribir conjuntamente los campos modificados; no se escribe al mover los controles. Los valores existentes fuera de los rangos de prueba se conservan si no se modifican.
 
 | Ajuste | Valores del editor |
 |---|---|
@@ -175,7 +178,7 @@ Detalles técnicos: [docs/PROTOCOLO.md](docs/PROTOCOLO.md).
 
 Sin .NET, Qt, Electron, WebView, telemetría ni procesos residentes obligatorios. No se incluyen carga de GIF/imágenes, actualización de firmware, resets parciales ni selector de idioma. Las operaciones HID síncronas pueden bloquear temporalmente la interfaz. No se han medido aún RAM, CPU ni latencia real en Windows.
 
-La v0.1.11 supera las pruebas de regresión del núcleo en Linux. Quedan pendientes la compilación MSVC completa, la validación física de la expansión DPI 7/8, el instalador/desinstalador (incluido el recurso integrado), la detección y sincronización en Windows y la medición de recursos. No se considera una versión estable hasta completar esas pruebas.
+La v0.1.13 supera las pruebas de regresión del núcleo en Linux. Quedan pendientes la compilación MSVC completa, la validación física de la expansión DPI 7/8, el instalador/desinstalador (incluido el recurso integrado), la detección y sincronización en Windows, la nueva presentación de batería, el selector de colores, la distribución de los editores, la escritura agrupada de D3 y la medición de recursos. No se considera una versión estable hasta completar esas pruebas.
 
 ## Autoría y licencia
 
