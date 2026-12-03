@@ -1,6 +1,8 @@
 #include "Version.h"
 #include "Automation.h"
 #include "Text.h"
+#include "NativeUi.h"
+#include <commctrl.h>
 #include <windows.h>
 #include <shlobj.h>
 #include <wrl/client.h>
@@ -71,7 +73,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR args,int show){
     const HRESULT hr=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);if(FAILED(hr))return 1;int code=0;
     try{const std::wstring arg=args;const std::wstring prefix=L"--remove-helper ";if(arg.rfind(prefix,0)==0){HANDLE parent=reinterpret_cast<HANDLE>(static_cast<UINT_PTR>(std::stoull(arg.substr(prefix.size()))));const auto wait=WaitForSingleObject(parent,30000);CloseHandle(parent);check(wait==WAIT_OBJECT_0,"El instalador sigue abierto.");removeInstalled();MessageBoxW(nullptr,L"Desinstalación completada.",title,MB_OK|MB_ICONINFORMATION);if(!MoveFileExW(self().c_str(),nullptr,MOVEFILE_DELAY_UNTIL_REBOOT)) MessageBoxW(nullptr,(L"La copia temporal no pudo programarse para borrado. Puedes eliminarla al cerrar esta ventana:\n"+self().wstring()).c_str(),title,MB_OK|MB_ICONINFORMATION);}
         else if(arg==L"--uninstall"){if(MessageBoxW(nullptr,L"¿Eliminar la aplicación y su tarea de reloj?",title,MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2)==IDYES)uninstall();}
-        else if(arg.empty()){WNDCLASSW wc{};wc.hInstance=instance;wc.lpfnWndProc=window;wc.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(100));wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);wc.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_BTNFACE+1);wc.lpszClassName=L"AJ159APEXControlSetup";check(RegisterClassW(&wc)!=0,"Registrar ventana.");HWND w=CreateWindowW(wc.lpszClassName,title,WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU,CW_USEDEFAULT,CW_USEDEFAULT,370,170,nullptr,nullptr,instance,nullptr);check(w!=nullptr,"Crear ventana.");ShowWindow(w,show);MSG msg{};BOOL rc;while((rc=GetMessageW(&msg,nullptr,0,0))>0){if(!IsDialogMessageW(w,&msg)){TranslateMessage(&msg);DispatchMessageW(&msg);}}if(rc<0)code=1;}
+        else if(arg.empty()){INITCOMMONCONTROLSEX controls{sizeof(INITCOMMONCONTROLSEX),ICC_STANDARD_CLASSES};check(InitCommonControlsEx(&controls)!=0,"Inicializar controles de Windows.");WNDCLASSW wc{};wc.hInstance=instance;wc.lpfnWndProc=window;wc.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(100));wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);wc.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_BTNFACE+1);wc.lpszClassName=L"AJ159APEXControlSetup";check(RegisterClassW(&wc)!=0,"Registrar ventana.");HWND w=CreateWindowW(wc.lpszClassName,title,WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU,CW_USEDEFAULT,CW_USEDEFAULT,370,170,nullptr,nullptr,instance,nullptr);check(w!=nullptr,"Crear ventana.");aj159apexcontrol::WindowFonts fonts;fonts.apply(w);aj159apexcontrol::preferRoundedCorners(w);ShowWindow(w,show);MSG msg{};BOOL rc;while((rc=GetMessageW(&msg,nullptr,0,0))>0){if(!IsDialogMessageW(w,&msg)){TranslateMessage(&msg);DispatchMessageW(&msg);}}if(IsWindow(w))DestroyWindow(w);if(rc<0)code=1;}
         else throw std::runtime_error("Argumento desconocido.");
     }catch(const std::exception& e){report(e);code=1;}CoUninitialize();return code;
 }

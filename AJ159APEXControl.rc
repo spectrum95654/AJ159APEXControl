@@ -32,12 +32,12 @@ FONT 9, "Segoe UI"
 BEGIN
     LTEXT "", IDC_CONTEXT, 10, 8, 322, 22
     PUSHBUTTON "Leer dispositivo", IDC_READ, 10, 32, 86, 16
-    LTEXT "Nivel", -1, 14, 56, 40, 12
-    LTEXT "Habilitado", -1, 57, 56, 52, 12
-    LTEXT "Activo", -1, 115, 56, 39, 12
-    LTEXT "DPI X", -1, 164, 56, 43, 12
-    LTEXT "DPI Y", -1, 218, 56, 43, 12
-    LTEXT "Color RGB", -1, 271, 56, 60, 12
+    LTEXT "Nivel", -1, 14, 53, 40, 12
+    LTEXT "Habilitado", -1, 57, 53, 52, 12
+    LTEXT "Activo", -1, 115, 53, 39, 12
+    LTEXT "DPI X", -1, 164, 53, 43, 12
+    LTEXT "DPI Y", -1, 218, 53, 43, 12
+    LTEXT "Color RGB", -1, 271, 53, 60, 12
     LTEXT "Nivel 1", -1, 14, 75, 43, 12
     CONTROL "", 300, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 73, 73, 12, 14
     CONTROL "", 310, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 126, 73, 12, 14

@@ -1,5 +1,12 @@
 # Historial de cambios
 
+## 0.1.17
+
+- Habilita Common Controls v6 mediante el manifiesto integrado, sin modificar la elevación UAC.
+- Solicita esquinas redondeadas DWM en la ventana principal, los editores y el instalador; Windows 10 conserva su marco nativo.
+- Comparte la fuente de mensajes del sistema en ventana e instalador; mantiene Segoe UI en los editores y el diagnóstico monoespaciado. Ajusta el espaciado y los textos.
+- No cambia el protocolo, la automatización ni las escrituras agrupadas. `build.yml` sin cambios. Pendiente de validación visual en Windows y medición de recursos.
+
 ## 0.1.16
 
 - Tabla DPI editable de ocho filas con casillas de habilitación y selección activa exclusiva, campos X/Y y botón de color nativo.

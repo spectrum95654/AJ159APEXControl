@@ -5,6 +5,7 @@
 #include "Settings.h"
 #include "Resource.h"
 #include "DeviceManager.h"
+#include "NativeUi.h"
 #include <windows.h>
 #include <dbt.h>
 #include <hidsdi.h>
@@ -23,7 +24,7 @@
 #include <utility>
 namespace {
 using aj159apexcontrol::widen;
-constexpr int Apply=102, Sync=103, Inspect=104, List=105, Enable=106, Disable=107, Rate=108, Output=109, Dpi=111, Buttons=112, Profile=113, All=114, Save=115, Compare=116, D3=117, ModeBox=118, DeviceInfo=124, GeneralEditor=126, DpiEditor=127, ButtonEditor=128, FactoryReset=129, RefreshButton=130, RateLabel=131, Credits=132, ToggleDiagnostics=133, DiagnosticGroup=134, TransportLabel=135, OutputLabel=136;
+constexpr int Apply=102, Sync=103, Inspect=104, List=105, Enable=106, Disable=107, Rate=108, Output=109, Dpi=111, Buttons=112, Profile=113, All=114, Save=115, Compare=116, D3=117, ModeBox=118, DeviceInfo=124, GeneralEditor=126, DpiEditor=127, ButtonEditor=128, FactoryReset=129, RefreshButton=130, RateLabel=131, Credits=132, ToggleDiagnostics=133, DiagnosticGroup=134, TransportLabel=135, OutputLabel=136, HeaderLabel=137;
 using aj159apexcontrol::Mode;
 HWND combo=nullptr,output=nullptr,modeBox=nullptr,connection=nullptr,clockStatus=nullptr,batteryLabel=nullptr,dpiLabel=nullptr,lodLabel=nullptr;
 bool diagnosticsOpen=false;
@@ -172,7 +173,7 @@ void layoutDiagnostics(HWND w,bool open){
     SetWindowPos(w,nullptr,static_cast<int>(x),static_cast<int>(y),r.right-r.left,r.bottom-r.top,SWP_NOZORDER|SWP_NOACTIVATE);
 }
 LRESULT CALLBACK wnd(HWND w,UINT m,WPARAM wp,LPARAM lp){switch(m){case WM_CREATE:{
-    control(w,L"STATIC",L"AJ159 APEX | v" AJ_VERSION_WIDE,0,16,14,165,22);
+    control(w,L"STATIC",L"AJ159 APEX | v" AJ_VERSION_WIDE,0,16,14,165,22,HeaderLabel);
     batteryLabel=control(w,L"STATIC",L"Batería: —",SS_LEFT,183,14,96,22);
     dpiLabel=control(w,L"STATIC",L"DPI: —",SS_LEFT,281,14,146,22);
     lodLabel=control(w,L"STATIC",L"LOD: —",SS_LEFT,429,14,83,22);
@@ -183,10 +184,10 @@ LRESULT CALLBACK wnd(HWND w,UINT m,WPARAM wp,LPARAM lp){switch(m){case WM_CREATE
     control(w,L"STATIC",L"Frecuencia de sondeo (Hz)",0,26,94,558,20,RateLabel);
     combo=control(w,L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_VSCROLL|WS_TABSTOP,26,116,400,210,Rate);
     control(w,L"BUTTON",L"Aplicar",WS_TABSTOP,434,115,150,28,Apply);
-    control(w,L"BUTTON",L"General / perfiles",WS_TABSTOP,26,153,558,28,GeneralEditor);
-    control(w,L"BUTTON",L"DPI y colores",WS_TABSTOP,26,187,558,28,DpiEditor);
-    control(w,L"BUTTON",L"Editar botones",WS_TABSTOP,26,221,558,28,ButtonEditor);
-    control(w,L"BUTTON",L"Base TFT / reloj",BS_GROUPBOX,12,270,586,132);
+    control(w,L"BUTTON",L"General y perfiles",WS_TABSTOP,26,151,558,30,GeneralEditor);
+    control(w,L"BUTTON",L"DPI y colores",WS_TABSTOP,26,185,558,30,DpiEditor);
+    control(w,L"BUTTON",L"Editar botones",WS_TABSTOP,26,219,558,30,ButtonEditor);
+    control(w,L"BUTTON",L"Base TFT y reloj",BS_GROUPBOX,12,270,586,132);
     clockStatus=control(w,L"STATIC",L"Reloj: pendiente de sincronización",0,26,292,558,22);
     control(w,L"BUTTON",L"Sincronizar ahora",WS_TABSTOP,26,320,558,28,Sync);
     control(w,L"BUTTON",L"Activar reloj automático",WS_TABSTOP,26,356,275,32,Enable);
@@ -269,7 +270,7 @@ case WM_COMMAND:
     case D3:perform(L"--get-d3");return 0;case Dpi:perform(L"--get-dpi");return 0;case Buttons:perform(L"--get-buttons");return 0;case Profile:perform(L"--get-profile");return 0;case All:perform(L"--diagnostic-all");return 0;case Save:saveOutput(w);return 0;case Compare:show(lastDiff);return 0;
     case Disable:perform(L"--disable-clock-task");return 0;}break;
 case WM_DESTROY:if(notifications)UnregisterDeviceNotification(notifications);PostQuitMessage(0);return 0;}return DefWindowProcW(w,m,wp,lp);}
-int gui(HINSTANCE instance,int showCmd){INITCOMMONCONTROLSEX controls{sizeof(INITCOMMONCONTROLSEX),ICC_BAR_CLASSES};if(!InitCommonControlsEx(&controls))return 1;WNDCLASSEXW wc{};wc.cbSize=sizeof(wc);wc.lpfnWndProc=wnd;wc.hInstance=instance;wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);wc.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(IDI_APP_ICON));wc.hIconSm=static_cast<HICON>(LoadImageW(instance,MAKEINTRESOURCEW(IDI_APP_ICON),IMAGE_ICON,GetSystemMetrics(SM_CXSMICON),GetSystemMetrics(SM_CYSMICON),LR_SHARED));wc.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_BTNFACE+1);wc.lpszClassName=L"AJ159APEXControlWindow";if(!RegisterClassExW(&wc))return 1;DWORD style=WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX;RECT r{0,0,CompactWidth,ClientHeight};AdjustWindowRect(&r,style,FALSE);HWND w=CreateWindowW(wc.lpszClassName,L"AJ159APEXControl - AJ159 APEX",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,nullptr,nullptr,instance,nullptr);if(!w)return 1;ShowWindow(w,showCmd);MSG msg{};BOOL rc;while((rc=GetMessageW(&msg,nullptr,0,0))>0){if(!IsDialogMessageW(w,&msg)){TranslateMessage(&msg);DispatchMessageW(&msg);}}return rc==-1?1:static_cast<int>(msg.wParam);}
+int gui(HINSTANCE instance,int showCmd){INITCOMMONCONTROLSEX controls{sizeof(INITCOMMONCONTROLSEX),ICC_BAR_CLASSES|ICC_STANDARD_CLASSES};if(!InitCommonControlsEx(&controls))return 1;WNDCLASSEXW wc{};wc.cbSize=sizeof(wc);wc.lpfnWndProc=wnd;wc.hInstance=instance;wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);wc.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(IDI_APP_ICON));wc.hIconSm=static_cast<HICON>(LoadImageW(instance,MAKEINTRESOURCEW(IDI_APP_ICON),IMAGE_ICON,GetSystemMetrics(SM_CXSMICON),GetSystemMetrics(SM_CYSMICON),LR_SHARED));wc.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_BTNFACE+1);wc.lpszClassName=L"AJ159APEXControlWindow";if(!RegisterClassExW(&wc))return 1;DWORD style=WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX;RECT r{0,0,CompactWidth,ClientHeight};AdjustWindowRect(&r,style,FALSE);HWND w=CreateWindowW(wc.lpszClassName,L"AJ159APEXControl - AJ159 APEX",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,nullptr,nullptr,instance,nullptr);if(!w)return 1;aj159apexcontrol::WindowFonts fonts;fonts.apply(w,GetDlgItem(w,HeaderLabel),output);aj159apexcontrol::preferRoundedCorners(w);ShowWindow(w,showCmd);MSG msg{};BOOL rc;while((rc=GetMessageW(&msg,nullptr,0,0))>0){if(!IsDialogMessageW(w,&msg)){TranslateMessage(&msg);DispatchMessageW(&msg);}}if(IsWindow(w))DestroyWindow(w);return rc==-1?1:static_cast<int>(msg.wParam);}
 }
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int showCmd){
     int argc=0;LPWSTR* argv=CommandLineToArgvW(GetCommandLineW(),&argc);if(!argv)return 1;int result=0;

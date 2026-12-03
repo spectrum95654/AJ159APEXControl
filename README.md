@@ -2,7 +2,7 @@
 
 **Configurador independiente para el mouse AJAZZ AJ159 APEX.**
 
-Windows 10/11 x64 · C++17 y Win32 nativo · Español · **v0.1.16 (experimental)**
+Windows 10/11 x64 · C++17 y Win32 nativo · Español · **v0.1.17 (experimental)**
 
 Desarrollado por **Abel Elias Ledo Amachi (By Abel Ledo)** — **Spectrum Engineer Technologies**.
 
@@ -25,25 +25,25 @@ La tabla describe el alcance del código, no una certificación de todas las ope
 
 El reloj de la base TFT es independiente del transporte del mouse.
 
-## Novedades de la v0.1.16
+## Novedades de la v0.1.17
 
-- Editor DPI con ocho filas editables directamente, casillas de habilitación y selección activa exclusiva, valores X/Y independientes y selector de color nativo por fila.
-- **Aplicar cambios** guarda la tabla completa en una única escritura `54` verificada, solo si hay cambios. Se puede deshabilitar el antiguo nivel activo y seleccionar otro en la misma operación.
-- Validación conjunta antes de escribir; una tabla inválida conserva las ediciones para corregirlas. No se solicitan confirmaciones adicionales para ajustes habituales.
-- Editor de botones más compacto: primero la acción y después los bytes HEX. El editor general conserva sus controles nativos y la aplicación conjunta de D3.
-- Cabecera con versión, batería (cuando está disponible), DPI activos y LOD; diagnóstico plegable, reloj automático, icono y créditos conservados.
+- Estilos visuales de Windows mediante Common Controls v6, con manifiesto integrado en el ejecutable y el instalador.
+- Preferencia de esquinas redondeadas mediante DWM en la ventana principal, los editores y el instalador. Windows 11 decide el aspecto final; Windows 10 conserva su marco nativo.
+- Fuente de mensajes del sistema en la ventana principal y el instalador, encabezado seminegrita y pequeños ajustes de espaciado. Los editores mantienen Segoe UI y el diagnóstico conserva su fuente monoespaciada.
+- Se conservan la tabla DPI editable de ocho niveles, las escrituras agrupadas D3/D4 y las restricciones por transporte. No se modifica el protocolo HID.
+- Sin renderizado personalizado, animaciones, transparencias, nuevos procesos ni frameworks. El aspecto de los controles depende del tema de Windows.
 - `build.yml` sin cambios: la versión procede de CMake.
 
 Consulta [CHANGELOG.md](CHANGELOG.md) para el historial completo.
 
 ## Instalación y primer uso
 
-Los binarios se generan mediante GitHub Actions. El archivo de fuentes no contiene ejecutables precompilados.
+Los binarios se generan mediante GitHub Actions y se publican en la sección **Releases** del repositorio. El archivo de fuentes no contiene ejecutables precompilados.
 
 | Paquete | Uso |
 |---|---|
-| `AJ159APEXControl_v0.1.16_Portable_x64.zip` | Extraer y ejecutar `AJ159APEXControl.exe`. No registra tareas por defecto. |
-| `AJ159APEXControl_v0.1.16_Setup_x64.exe` | Instalar, actualizar o desinstalar para la cuenta actual. Habilita la tarea de sincronización del reloj. |
+| `AJ159APEXControl_v0.1.17_Portable_x64.zip` | Extraer y ejecutar `AJ159APEXControl.exe`. No registra tareas por defecto. |
+| `AJ159APEXControl_v0.1.17_Setup_x64.exe` | Instalar, actualizar o desinstalar para la cuenta actual. Habilita la tarea de sincronización del reloj. |
 | `SHA256SUMS.txt` | Verificar la integridad de los paquetes. |
 
 El instalador nativo utiliza `%LOCALAPPDATA%\AJ159APEXControl`, crea un acceso directo en el menú Inicio y registra la desinstalación en Windows. No requiere elevación por defecto. Cierra la aplicación antes de actualizar o desinstalar; no se fuerza la interrupción de operaciones HID. Si no se puede programar el borrado de la copia temporal del desinstalador, se muestra su ruta para eliminarla manualmente.
@@ -143,7 +143,16 @@ cmake --build build --config Release --parallel
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-El ejecutable y el instalador se generan en `build/Release/`. El instalador integra el ejecutable de esa configuración. En GitHub, **Actions → Build AJ159APEXControl x64 → Run workflow** genera un artefacto con los dos paquetes y sus hashes si pasan la compilación y las pruebas. No publica una release automáticamente.
+El ejecutable y el instalador se generan en `build/Release/`. El instalador integra el ejecutable de esa configuración. En GitHub, **Actions → Build AJ159APEXControl x64 → Run workflow** genera un artefacto con los dos paquetes y sus hashes si pasan la compilación y las pruebas.
+
+### Publicar una release
+
+1. Sube todos los archivos de la versión a `main`.
+2. Abre **Actions → Build AJ159APEXControl x64 → Run workflow** y selecciona `main`.
+3. Mantén activada la opción `publish_release`. La opción `prerelease` está activada por defecto mientras se completan las pruebas físicas.
+4. Si la compilación y las pruebas pasan, el workflow publica la versión de CMake en **Releases**, con el ZIP portable, el instalador x64 y `SHA256SUMS.txt`.
+
+También se publica al subir un tag `vX.Y.Z` que coincida con la versión de CMake. Los pushes normales a `main` y las solicitudes de cambio solo compilan y generan artefactos. No se sobrescriben releases existentes ni se mueven tags; para publicar cambios nuevos, incrementa la versión. El job de publicación usa `GITHUB_TOKEN` con `contents: write`; no necesita un token personal, aunque las políticas del repositorio deben permitirlo.
 
 La versión de compilación está definida en `project(... VERSION ...)` de `CMakeLists.txt`. CMake genera `Version.h` y `version.txt`; el workflow lee este último. Los nombres del artefacto y de los paquetes no necesitan cambiarse manualmente en el YAML cada vez que aumenta la versión. README y CHANGELOG se actualizan al preparar cada versión.
 
@@ -169,9 +178,10 @@ src/
   Hid.cpp                        Comunicación y enumeración HID
   Protocol.cpp                   Paquetes, validación y escrituras
   Settings.cpp                   Editores Win32
+  NativeUi.cpp                   Estilos visuales, fuentes y esquinas nativas
 installer/                       Instalación y desinstalación por usuario
 tests/ProtocolTests.cpp          Pruebas del núcleo sin hardware
-.github/workflows/build.yml      Compilación y empaquetado x64
+.github/workflows/build.yml      Compilación, empaquetado y publicación x64
 ```
 
 Detalles técnicos: [docs/PROTOCOLO.md](docs/PROTOCOLO.md).
@@ -180,7 +190,7 @@ Detalles técnicos: [docs/PROTOCOLO.md](docs/PROTOCOLO.md).
 
 Sin .NET, Qt, Electron, WebView, telemetría ni procesos residentes obligatorios. No se incluyen carga de GIF/imágenes, actualización de firmware, resets parciales ni selector de idioma. Las operaciones HID síncronas pueden bloquear temporalmente la interfaz. No se han medido aún RAM, CPU ni latencia real en Windows.
 
-La v0.1.16 supera las pruebas de regresión del núcleo en Linux. Quedan pendientes la compilación MSVC completa, la validación física de la expansión DPI 7/8, el instalador/desinstalador (incluido el recurso integrado), la detección y sincronización en Windows, la cabecera de batería, DPI y LOD, el panel plegable de diagnóstico, el selector de colores, la distribución de los editores, las escrituras agrupadas de D3 y D4 y la medición de recursos. No se considera una versión estable hasta completar esas pruebas.
+La v0.1.17 supera las pruebas de regresión del núcleo en Linux. Quedan pendientes la compilación MSVC completa, la validación física de la expansión DPI 7/8, el instalador/desinstalador (incluido el recurso integrado), la detección y sincronización en Windows, la cabecera de batería, DPI y LOD, el panel plegable de diagnóstico, el selector de colores, la distribución y los estilos visuales de los editores, las esquinas DWM y el escalado de la interfaz, las escrituras agrupadas de D3 y D4 y la medición de recursos. No se considera una versión estable hasta completar esas pruebas.
 
 ## Autoría y licencia
 

@@ -1,3 +1,4 @@
+#include "NativeUi.h"
 #include "Text.h"
 #include "Settings.h"
 #include "Resource.h"
@@ -94,6 +95,7 @@ DpiTable dpiDraft(HWND w,const State& s,unsigned& active){
 INT_PTR CALLBACK dpiDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     auto* s=reinterpret_cast<State*>(GetWindowLongPtrW(w,DWLP_USER));
     if(msg==WM_INITDIALOG){
+        preferRoundedCorners(w);
         s=reinterpret_cast<State*>(lp);SetWindowLongPtrW(w,DWLP_USER,lp);
         for(unsigned i=0;i<8;++i)for(int base:{IDC_DPI_X_BASE,IDC_DPI_Y_BASE})SendDlgItemMessageW(w,base+i,EM_SETLIMITTEXT,5,0);
         dpiEnabled(w,*s,false);set(w,IDC_CONTEXT,L"Leyendo dispositivo...");PostMessageW(w,WM_COMMAND,MAKEWPARAM(IDC_READ,BN_CLICKED),0);return TRUE;
@@ -148,6 +150,7 @@ void buttonsEnabled(HWND w,State& s,bool enabled){s.loaded=enabled;for(int id:{I
 INT_PTR CALLBACK buttonDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     auto* s=reinterpret_cast<State*>(GetWindowLongPtrW(w,DWLP_USER));
     if(msg==WM_INITDIALOG){
+        preferRoundedCorners(w);
         s=reinterpret_cast<State*>(lp);SetWindowLongPtrW(w,DWLP_USER,lp);SetWindowTextW(w,L"Asignaciones de botones");
         for(auto name:{L"Clic derecho (slot 1)",L"Clic central (slot 2)",L"Lateral delantero (slot 3)",L"Lateral trasero (slot 4)"})add(w,IDC_ITEM,name);
         for(const auto& preset:presets)add(w,IDC_ACTION,preset.label);
@@ -239,6 +242,7 @@ GeneralValues generalValues(HWND w,const State& s){
 INT_PTR CALLBACK generalDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     auto* s=reinterpret_cast<State*>(GetWindowLongPtrW(w,DWLP_USER));
     if(msg==WM_INITDIALOG){
+        preferRoundedCorners(w);
         s=reinterpret_cast<State*>(lp);SetWindowLongPtrW(w,DWLP_USER,lp);
         generalEnabled(w,*s,false);set(w,IDC_CONTEXT,L"Leyendo configuración...");
         PostMessageW(w,WM_COMMAND,MAKEWPARAM(IDC_READ,BN_CLICKED),0);return TRUE;
