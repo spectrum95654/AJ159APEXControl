@@ -1,2 +1,3 @@
 #pragma once
-namespace aj159apexcontrol { void enableClockTask(); void disableClockTask(); }
+#include <string>
+namespace aj159apexcontrol { void enableClockTask(); void enableClockTaskFor(const std::wstring& path); void disableClockTask(); }

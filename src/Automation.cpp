@@ -23,8 +23,9 @@ struct Scheduler { Com com; ComPtr<ITaskService> service; ComPtr<ITaskFolder> fo
     Scheduler(){check(CoCreateInstance(CLSID_TaskScheduler,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(service.GetAddressOf())),"Abrir Programador de tareas"); VARIANT empty{}; check(service->Connect(empty,empty,empty,empty),"Conectar Programador"); Bstr root(L"\\");check(service->GetFolder(root.v,folder.GetAddressOf()),"Abrir carpeta de tareas");}
 };
 }
-void enableClockTask(){
-    Scheduler s; const auto p=exePath(),u=xml(s.user),dir=p.substr(0,p.find_last_of(L'\\'));
+void enableClockTask(){enableClockTaskFor(exePath());}
+void enableClockTaskFor(const std::wstring& p){
+    Scheduler s; const auto u=xml(s.user),dir=p.substr(0,p.find_last_of(L'\\'));
     // Same triggers and normal user privilege as the proven script; no repetition interval.
     const std::wstring definition=L"<?xml version=\"1.0\" encoding=\"UTF-16\"?><Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\"><RegistrationInfo><Description>AJ159APEXControl: sincroniza reloj AJ159 APEX sin proceso residente.</Description></RegistrationInfo><Triggers>"
         L"<LogonTrigger><Enabled>true</Enabled><UserId>"+u+L"</UserId><Delay>PT10S</Delay></LogonTrigger>"

@@ -1,5 +1,6 @@
 #include "Protocol.h"
 #include "Decode.h"
+#include "DeviceManager.h"
 #include <iostream>
 #include <deque>
 #include <vector>
@@ -17,6 +18,40 @@ struct Mock:Transport{
     void read(const Block& b){ready(false);ready(true);replies.push_back(pack(b));}
 };
 int main(){try{
+    Devices devices;unsigned calls=0;
+    chooseDevice(devices,[&](Mode){++calls;return true;});
+    require(!devices.active&&calls==0,"no interface means no probe");
+    devices.count={1,1,1};chooseDevice(devices,[&](Mode){++calls;return true;});
+    require(devices.active==Mode::Cable&&calls==1&&devices.base(),"USB priority and independent base");
+    calls=0;chooseDevice(devices,[&](Mode mode){++calls;return mode==Mode::Bluetooth;});
+    require(devices.active==Mode::Bluetooth&&calls==3,"fallback to responsive Bluetooth");
+    devices.count={1,0,0};chooseDevice(devices,[](Mode){return false;});
+    require(!devices.active&&devices.base(),"base without mouse");
+    devices.count={1,2,1};calls=0;chooseDevice(devices,[&](Mode){++calls;return true;});
+    require(devices.ambiguous&&!devices.active&&calls==0,"ambiguous automatic selection refused");
+    for(auto mode:{Mode::Cable,Mode::Receiver,Mode::Bluetooth}){
+        require(supportsBattery(mode)==(mode!=Mode::Cable),"battery capability");
+        require(supportsRate(mode)==(mode!=Mode::Bluetooth),"rate capability");
+        for(int hz:Rates)require(supportsRate(mode,hz)==(mode==Mode::Receiver||(mode==Mode::Cable&&hz<=1000)),"rate matrix");
+        require(!supportsRate(mode,300),"unknown rate denied");
+        Mock m;m.connection=mode;Protocol pr(m);
+        if(mode==Mode::Cable){rejects([&]{pr.status();});rejects([&]{pr.setRate(2000);});}
+        if(mode==Mode::Bluetooth){rejects([&]{pr.readRate();});for(int hz:Rates)rejects([&]{pr.setRate(hz);});}
+        if(mode==Mode::Receiver)rejects([&]{pr.firmware();});
+        require(m.sent.empty(),"unsupported operation sends nothing");
+    }
+    // Firmware decoding remains a candidate, not proof of physical compatibility.
+    require(decodeIdentity(Block{0x8F,0xDB,0x06})==1755,"identity little endian");
+    rejects([&]{decodeIdentity(Block{0x8F});});
+    rejects([&]{decodeIdentity(Block{0x8F,255,255,255,255});});
+    require(decodeFirmware(Block{0x80,2,3},Mode::Cable)==0x0302,"USB version");
+    require(decodeFirmware(Block{0x77,80,2,3},Mode::Bluetooth)==0x0302,"BLE version candidate");
+    rejects([&]{decodeFirmware(Block{0x80,0,0},Mode::Cable);});
+    rejects([&]{decodeFirmware(Block{0x80,255,255},Mode::Cable);});
+    rejects([&]{decodeFirmware(Block{0x77,80,0,0},Mode::Bluetooth);});
+    {Mock m;m.connection=Mode::Cable;m.replies.push_back(pack(Block{0xD3,0,0,0,0,0,0,0x2C}));Protocol pr(m);rejects([&]{pr.readBlock();});}
+    {Mock m;m.connection=Mode::Cable;const Block answer{0x80,2,3};m.replies.push_back(pack(answer));Protocol pr(m);require(pr.firmware()==answer&&m.sent.size()==1&&m.sent[0]==pack(Block{0x80,0,0,0,0,0,0,0x7F}),"USB firmware exact query");m.replies.push_back(m.sent[0]);rejects([&]{pr.firmware();});}
+    {Mock m;m.connection=Mode::Bluetooth;const Block answer{0x77,80,2,3};m.replies.push_back(pack(answer));Protocol pr(m);require(pr.firmware()==answer&&m.sent.size()==1&&m.sent[0]==pack(Block{0x77}),"BLE firmware uses existing battery query");}
     Block original{};for(std::size_t i=0;i<original.size();++i)original[i]=static_cast<std::uint8_t>(i);original[0]=0xD3;original[8]=0;original[9]=1;
     require(decode(original)==1000,"decode 1000");
     for(std::size_t i=0;i<Rates.size();++i){auto b=buildWrite(original,Rates[i]);require(b[0]==0x53&&b[9]==Codes[i],"command/rate");unsigned sum=0;for(std::size_t j=0;j<8;++j)sum+=b[j];require((sum&255)==255,"checksum");for(std::size_t j=0;j<64;++j)if(j!=0&&j!=7&&j!=9)require(b[j]==original[j],"preservation");b[0]=0xD3;require(decode(b)==Rates[i],"round trip");}
@@ -68,7 +103,8 @@ int main(){try{
     const auto checkSetting=[&](Setting field,unsigned value,unsigned offset,unsigned count=1){
         auto cmd=buildSettingWrite(settings,field,value);require(cmd[0]==0x53&&cmd[7]==0xAC,"setting header");
         auto read=cmd;read[0]=0xD3;require(settingValue(read,field)==value,"setting round trip");
-        for(unsigned j=8;j<64;++j)if(j<offset||j>=offset+count)require(cmd[j]==settings[j],"setting preserves other bytes");return cmd;};
+        for(unsigned j=8;j<64;++j)if(j<offset||j>=offset+count)require(cmd[j]==settings[j],"setting preserves other bytes");
+        return cmd;};
     checkSetting(Setting::Debounce,8,10);checkSetting(Setting::Profile,7,8);checkSetting(Setting::Scroll,255,15);
     auto ripple=checkSetting(Setting::Ripple,1,12);require(ripple[12]==0xA5,"Ripple bit mask");
     ripple[0]=0xD3;require(buildSettingWrite(ripple,Setting::Ripple,0)[12]==0xA1,"Ripple clears only its bit");
@@ -77,6 +113,9 @@ int main(){try{
     auto levels=d4;levels[3]=8;auto level=buildLevelWrite(levels,7,6,750,0x123456,true);
     require(level[0]==0x54&&level[2]==6&&level[3]==8&&readLe16(level,20)==750&&readLe16(level,36)==750&&level[58]==0x12&&level[59]==0x34&&level[60]==0x56,"enable, color and select DPI");
     for(unsigned j=8;j<64;++j)if(j!=20&&j!=21&&j!=36&&j!=37&&(j<58||j>60))require(level[j]==levels[j],"level preserves other bytes");
+    auto xy=buildLevelWriteXY(levels,7,0,800,1200,0x123456,false);require(readLe16(xy,8)==800&&readLe16(xy,24)==1200,"independent axes");
+    rejects([&]{buildLevelWriteXY(levels,7,0,800,0,0,false);});
+    {Mock m;m.connection=Mode::Cable;Block id{0x8F,0x3B,0x07};m.replies.push_back(pack(id));Protocol p(m);require(p.identity()==id&&m.sent[0]==pack(Block{0x8F,0,0,0,0,0,0,0x70}),"identity read");m.replies.push_back(m.sent[0]);rejects([&]{p.identity();});}
     auto disabled=buildLevelWrite(levels,7,0,0,0xFF0000,false);require(readLe16(disabled,8)==0&&readLe16(disabled,24)==0,"disable level");
     rejects([&]{buildLevelWrite(levels,7,1,0,0,false);});rejects([&]{buildLevelWrite(levels,7,6,0,0,true);});rejects([&]{buildLevelWrite(levels,7,6,777,0,false);});
     auto limited=levels;limited[3]=6;rejects([&]{buildLevelWrite(limited,7,6,750,0,true);});
@@ -98,6 +137,16 @@ int main(){try{
         require(m.replies.empty(),"simulation consumed expected responses");
     }
     Mock usb;usb.connection=Mode::Cable;auto high=base;high[9]=0x81;usb.replies.push_back(pack(high));Protocol guard(usb);rejects([&]{guard.applySetting(high,Setting::Debounce,7);});require(usb.sent.size()==1&&usb.sent[0][1]==0xD3,"USB guard prevents write");
+    // GearHub USB captures: all four frequencies, exact bytes on the wire.
+    const Block gearHubUsb{
+        0x53,0,0,0,0,0,0,0xAC,0,8,2,0,0,0,0x0C,1,
+        1,0xFF,8,0,0,0,0,0,3,3,4,7,0xFF,0,0,0,
+        0,0,0,0,0,0,0,0,0x14,0,5,0,0x14,0,5,0,
+        0,0,0x64,0x64,1,0,0,0,0,0,0,0,0,0,0,0};
+    auto gearHubBefore=gearHubUsb;gearHubBefore[0]=0xD3;gearHubBefore[7]=0x2C;
+    for(unsigned i=0;i<4;++i){auto packet=gearHubUsb;packet[9]=Codes[i];require(buildWrite(gearHubBefore,Rates[i])==packet,"GearHub exact USB polling capture");}
+    require(buildButtonWrite(0,3,{1,0,0xF4,0})==Block{0x50,0,3,0,0,0,0,0xAC,1,0,0xF4,0},"GearHub button 3 default capture");
+    require(buildButtonWrite(0,4,{1,0,0xF3,0})==Block{0x50,0,4,0,0,0,0,0xAB,1,0,0xF3,0},"GearHub button 4 default capture");
     // Factory reset: official captured defaults, all three simulated transports.
     const Block factoryD3{
     0xD3,0x00,0x00,0x00,0x00,0x00,0x00,0x2C,0x00,0x01,0x02,0x00,0x00,0x00,0x0C,0x01,

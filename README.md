@@ -1,10 +1,10 @@
-# AJ159APEXControl v0.1.4 — editor nativo experimental
+# AJ159APEXControl v0.1.8 — editor nativo experimental
 
 Actualización sobre v0.1.3, cuyas lecturas D3/D4/D0 y escrituras de Debounce, perfil, DPI1 y lateral delantero se verificaron en hardware por 2.4 GHz, USB y Bluetooth LE. Los controles ampliados de esta versión requieren su propia validación física. C++17/Win32, Windows x64 exclusivamente (AMD64), runtime C++ estático. Sin procesos residentes, drivers propios, .NET, Electron, WebView, telemetría ni escritura de firmware, imágenes o GIF. La tarea de reloj opcional sigue siendo puntual y usa la base, independientemente del transporte seleccionado.
 
 ## Compilar
 
-En el repositorio privado reemplaza los archivos incluidos en el ZIP de cambios (mantén la estructura de carpetas). O usa el ZIP completo en una copia nueva. GitHub Actions → Build AJ159APEXControl x64 → Run workflow. Descarga el artifact `AJ159APEXControl-v0.1.4-x64` si compila y pasan las pruebas. Incluye EXE, README y SHA256SUMS; no publica una release ni los fuentes. No se entrega un EXE precompilado. El núcleo se probó localmente con GCC/CMake/CTest, no la GUI MSVC ni el hardware de esta nueva versión.
+En el repositorio reemplaza los archivos incluidos en el ZIP de cambios (mantén la estructura de carpetas), o usa el ZIP completo. GitHub Actions → Build AJ159APEXControl x64 → Run workflow. El artifact `AJ159APEXControl-v0.1.8-x64` contiene `AJ159APEXControl_v0.1.8_Portable_x64.zip`, `AJ159APEXControl_v0.1.8_Setup_x64.exe` y SHA256SUMS.txt. No se entrega un EXE precompilado con los fuentes. El núcleo se probó localmente con GCC/CMake/CTest; el instalador y la GUI requieren verificación MSVC y Windows físico.
 
 ## Uso
 
@@ -100,7 +100,7 @@ Primero desactiva tu tarea anterior con `Desinstalar.cmd` de AJAZZ_Hora_Automati
 
 Pulsa **Activar reloj auto.** para registrar una tarea `AJ159APEXControl-Reloj-<SID>` mediante COM, con privilegios normales y sin almacenar contraseñas. Usa el EXE en su ubicación actual; no lo muevas mientras la tarea esté activa. Los disparadores son inicio de sesión, eventos de reanudación (Power-Troubleshooter 1, Kernel-Power 107/507) y desbloqueo, con 10 s de retraso. Se admite batería, sin despertar el equipo; no hay intervalo periódico. La ejecución silenciosa reintenta hasta 12 veces con 5 s de espera y finaliza; Task Scheduler limita la ejecución a dos minutos. No se crea un proceso residente. No detecta una reconexión arbitraria de la base durante una sesión activa. La tarea no se ejecuta al registrarla: prueba **Sincronizar ahora**. Consulta el resultado de la tarea en el Programador (0 = envío correcto, 1 = fallo). Verifica los disparadores en tu Predator.
 
-Para desinstalar, pulsa **Desactivar reloj auto.** y cierra la ventana. Elimina el EXE y su carpeta si está vacía. No hay instalador separado en esta primera versión. Si Windows impide registrar la tarea, no eleves por defecto: comprueba permisos de la cuenta y el mensaje de error.
+Para desinstalar, pulsa **Desactivar reloj auto.** y cierra la ventana. Elimina el EXE y su carpeta si está vacía. La versión instalable se desinstala desde Configuración de Windows o el instalador. Si Windows impide registrar la tarea, no eleves por defecto: comprueba permisos de la cuenta y el mensaje de error.
 
 ## Argumentos
 
@@ -172,3 +172,44 @@ El nombre definitivo del proyecto y del EXE es `AJ159APEXControl`. Si llegaste a
 Los TXT contienen identificadores de otros dispositivos y posiblemente direcciones Bluetooth o números de serie. Antes de compartirlos, puedes ocultar esos datos, manteniendo VID/PID, Usage Page, Usage, tamaño de reportes y tipo de bus. No se necesita acceso administrativo para la prueba normal. Solo se identifican interfaces: la comunicación directa por Bluetooth/USB cableado todavía no está implementada ni validada.
 
 Pruebas v0.1.2: compilación del núcleo y tests en Linux con GCC/CMake; se incluyen volcados de referencia, decodificación y reintentos D0. GitHub Actions compila y prueba el EXE MSVC x64. Sin mediciones de CPU/RAM ni prueba física de esta versión en este entorno.
+
+## v0.1.5 — cambios experimentales
+- Editor DPI: introducir X/Y (800/1200), o un valor para ambos. Conserva rango anterior, checksum y verificación.
+- `--identity` (también con `--usb` o `--bluetooth`): consulta experimental 8F, identificador candidato de 32 bits LE y bloque bruto. No se ejecuta automáticamente.
+- Bluetooth: respuesta 88 informa suspensión; eco vacío de 77 se rechaza. Un reporte de batería cero indistinguible del eco también se rechaza.
+- Reset y reloj sin cambios. No se han habilitado escrituras de macros o TFT.
+- Referencias de investigación: OpenMouse-Project/mouse-protocol, `src/drivers/gearhub/hid.ts`; Aiacos/ajazz-control-center, `docs/protocols/mouse/aj_series_opcode_table.md`. Implementación propia; no se incluyen archivos de esos repositorios.
+- Pendientes: validar 8F y DPI X/Y en el AJ159 APEX; firmware y batería USB; macros 96/16 (fragmentación y checksum no confirmados); campos D3 adicionales; TFT separado. No se fija licencia del proyecto sin decisión del autor.
+
+## v0.1.6 — mantenimiento y optimización
+
+- Reset y referencias de fábrica separados en `src/FactoryReset.cpp`, sin cambios de secuencia.
+- Checksum centralizado; mismas operaciones y bytes.
+- Diagnósticos: historial de bloques binarios de 64 bytes en lugar de texto completo; una sola extracción por lectura.
+- Bluetooth: un evento por sesión HID, reutilizado únicamente tras completar o cancelar la operación anterior; ecos vacíos descartados dentro del límite existente.
+- Conversión de mensajes ASCII compartida en `include/Text.h`.
+- No se habilitan nuevas escrituras experimentales ni se cambian los tiempos HID.
+- Pruebas del núcleo en Linux; GUI, MSVC y hardware pendientes. No hay mediciones de RAM/CPU en Windows.
+
+
+## v0.1.7 — detección automática y distribución
+
+- `Automático` es la selección inicial. Se enumeran interfaces compatibles al abrir, al recuperar foco, al recibir eventos HID y antes de operar. `Actualizar` permite repetir la detección si el interruptor físico no genera un evento PnP. No hay sondeo periódico. Orden: USB cableado (D3 válido), 2.4 GHz (F7 y D3 válidos), Bluetooth (77). F7 puede reflejar estado almacenado; se exige una lectura D3 por receptor antes de elegirlo. La disponibilidad física se comprueba de nuevo mediante el protocolo al operar. No se escribe configuración para detectar. La selección manual sigue disponible para diagnóstico y para resolver transportes ambiguos. No se identifica de forma inequívoca el mismo mouse entre varios transportes: desconecta otros ratones compatibles antes de escribir.
+- Controles deshabilitados según capacidades ya conocidas del proyecto: polling no editable por Bluetooth, límite USB 1000 Hz, batería USB no implementada, firmware por receptor no validado. No se afirma que reproduzca todas las restricciones del programa oficial. La base se detecta independientemente del transporte del mouse.
+- La CLI selecciona automáticamente el transporte por defecto. `--receiver`, `--usb` y `--bluetooth` permiten fijarlo. `--sync-clock`, `--auto-clock`, `--list` y la gestión de tareas no necesitan detectar el mouse. La lectura de batería Bluetooth existente se conserva.
+- Portable: extraer y ejecutar. No registra tareas automáticamente; si se desea, puede activarse manualmente el reloj desde la GUI. Desactivar la tarea antes de mover o borrar un portable que la haya registrado.
+- Instalador: aplicación Win32 x64 con el mismo icono, incluye el EXE exacto de la compilación. Instala en `%LOCALAPPDATA%\AJ159APEXControl`, crea acceso directo y registro de desinstalación HKCU, registra la tarea de reloj para la cuenta actual, sin elevación por defecto. Cierra el configurador antes de actualizar o desinstalar; no se fuerza la terminación de operaciones HID. Si alguna etapa falla puede quedar una instalación parcial; repetir la instalación o desinstalación. La desinstalación desde Configuración usa una copia temporal del instalador, cuya limpieza al reiniciar es de mejor esfuerzo (puede requerir eliminación manual del archivo temporal). Se conservan otros archivos del usuario.
+- La tarea existente usa `--auto-clock` directamente, sin consola, con inicio de sesión, reanudación y desbloqueo. En arranque en frío se ejecuta después del inicio de sesión de esa cuenta, no antes de iniciar sesión. No hay proceso residente tras completar la operación. Si la base no está conectada se mantienen los reintentos limitados de la versión previa. El instalador no elimina tareas del software oficial ni de otras cuentas.
+- Se mantienen el reset, checksum, rutas de comunicación, icono y escrituras ya implementadas. No se habilitan macros, TFT ni otras escrituras todavía no verificadas.
+- Pruebas en Windows pendientes: compilar ambos EXE, instalar/actualizar/desinstalar, verificar el contenido del recurso embebido, confirmar tarea de reloj al inicio/desbloqueo/reanudación, probar detección y cambios físicos de transporte (incluida base sola y mouse dormido), verificar que no se abren consolas ni quedan procesos. No se ha medido consumo en Windows.
+
+
+## v0.1.8 — consolidación de capacidades
+
+- USB cableado: sin batería, 125/250/500/1000 Hz. 2.4 GHz: batería y 125–8000 Hz. Bluetooth: batería, sin selector ni operaciones CLI de frecuencia. Las lecturas D3 de diagnóstico siguen disponibles como datos brutos; no se modifica el byte de frecuencia en otros editores. La lectura de batería Bluetooth existente no cambia.
+- Se ocultan los controles incompatibles y se centraliza la matriz en el núcleo. Las operaciones no admitidas con transporte explícito se rechazan antes de abrir HID o enviar reportes.
+- `Info. equipo` / `--device-info`: consulta identidad 8F y versión 80 (USB) o 77 (Bluetooth, candidata), informa errores por separado y conserva los volcados hexadecimales. La versión por receptor sigue pendiente. `ID1755_V302` es una referencia de la captura del software oficial, no un valor leído ni un resultado fijo. `--version` muestra la versión de la aplicación sin acceder al mouse.
+- Se rechazan ecos exactos de D3 y respuestas de identidad/versión vacías o 0xFF. Se conserva la ruta y el checksum originales.
+- Regresión de las cuatro capturas USB de frecuencia y dos asignaciones de botones de GearHub. No se añaden resets parciales: se conserva el reset global 02.
+- Sin macros nuevas (pendientes de evaluación), GIF, escritura TFT, actualización de firmware ni selector de idioma. Español y ejecución silenciosa. Tarea de reloj existente, icono y protocolo de reset intactos.
+- Pendiente de validar MSVC y pruebas físicas, incluyendo instalación, desinstalación, detección y reloj al inicio de sesión/desbloqueo. No se mide RAM/CPU en este entorno. Licencia de código abierto aún por definir; no se incluyen archivos de los repositorios externos.

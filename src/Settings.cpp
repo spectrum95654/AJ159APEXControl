@@ -1,3 +1,4 @@
+#include "Text.h"
 #include "Settings.h"
 #include "Resource.h"
 #include "Hid.h"
@@ -39,7 +40,7 @@ void populate(HWND w,State& s){
     if(!s.loaded)return;
     const unsigned i=index(w,IDC_ITEM,s.editor==Editor::Buttons?4:8);
     if(s.editor==Editor::General){auto v=settingValue(s.block,fields[i]);set(w,IDC_VALUE,std::to_wstring(v+(fields[i]==Setting::Profile?1:0)));set(w,IDC_HINT,fieldHints[i]);}
-    else if(s.editor==Editor::Dpi){unsigned d=readLe16(s.block,8+2*i);set(w,IDC_VALUE,std::to_wstring(d));unsigned rgb=(unsigned(s.block[40+3*i])<<16)|(unsigned(s.block[41+3*i])<<8)|s.block[42+3*i];set(w,IDC_EXTRA,hex(rgb,6));CheckDlgButton(w,IDC_SELECT,s.block[2]==i?BST_CHECKED:BST_UNCHECKED);set(w,IDC_HINT,L"0 = deshabilitado. DPI: 400-12800, paso 50. Los colores pueden afectar otros perfiles.");}
+    else if(s.editor==Editor::Dpi){unsigned d=readLe16(s.block,8+2*i);set(w,IDC_VALUE,std::to_wstring(d)+L"/"+std::to_wstring(readLe16(s.block,24+2*i)));unsigned rgb=(unsigned(s.block[40+3*i])<<16)|(unsigned(s.block[41+3*i])<<8)|s.block[42+3*i];set(w,IDC_EXTRA,hex(rgb,6));CheckDlgButton(w,IDC_SELECT,s.block[2]==i?BST_CHECKED:BST_UNCHECKED);set(w,IDC_HINT,L"X/Y (ej. 800/1200). 0/0 = off. 400-12800, paso 50. Los colores pueden afectar otros perfiles.");}
     else{ButtonAction a{};std::copy_n(s.block.begin()+4*(i+1),4,a.begin());set(w,IDC_VALUE,actionText(a));unsigned p=0;for(unsigned j=1;j<sizeof(presets)/sizeof(presets[0]);++j)if(a==presets[j].action){p=j;break;}select(w,IDC_ACTION,p);set(w,IDC_HINT,L"HEX: 00 K1 K2 K3 (teclado); 0B K intervalo rep. (Rapid-fire). Izquierdo protegido.");}
 }
 void load(HWND w,State& s,Protocol& p){
@@ -49,7 +50,9 @@ void load(HWND w,State& s,Protocol& p){
     else{auto b=p.readStableButtons(s.profile);if(!b.consistent)throw std::runtime_error("D0 inconsistente.");s.block=b.block;}
     if(s.editor!=Editor::General&&p.readBlock()[8]!=s.profile)throw std::runtime_error("Perfil cambio durante la lectura.");
     const auto mode=s.mode==Mode::Receiver?L"2.4 GHz":s.mode==Mode::Cable?L"USB cableado":L"Bluetooth LE";
-    s.loaded=true;set(w,IDC_CONTEXT,std::wstring(mode)+L" | Perfil "+std::to_wstring(s.profile+1)+L" | Frecuencia almacenada: "+std::to_wstring(decode(d3))+L" Hz"+(s.mode==Mode::Cable?L" (USB max. 1000)":L""));
+    std::wstring context=std::wstring(mode)+L" | Perfil "+std::to_wstring(s.profile+1);
+    if(supportsRate(s.mode))context+=L" | Frecuencia almacenada: "+std::to_wstring(decode(d3))+L" Hz"+(s.mode==Mode::Cable?L" (USB max. 1000)":L"");
+    s.loaded=true;set(w,IDC_CONTEXT,context);
     populate(w,s);EnableWindow(GetDlgItem(w,IDC_APPLY),TRUE);
 }
 INT_PTR CALLBACK dialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
@@ -75,10 +78,10 @@ INT_PTR CALLBACK dialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         if(id==IDC_READ){invalidate(w,*s);load(w,*s,p);set(w,IDC_RESULT,L"Lectura correcta. Edita un campo y aplica. No hay escrituras automaticas.");return TRUE;}
         const unsigned i=index(w,IDC_ITEM,s->editor==Editor::Buttons?4:8);bool changed=false;
         if(s->editor==Editor::General){auto v=number(w,IDC_VALUE,65535);if(fields[i]==Setting::Profile){if(v<1||v>8)throw std::runtime_error("Perfil: 1-8.");--v;}changed=p.applySetting(s->block,fields[i],v);}
-        else if(s->editor==Editor::Dpi)changed=p.applyLevel(s->block,i,number(w,IDC_VALUE,65535),rgbValue(w),IsDlgButtonChecked(w,IDC_SELECT)==BST_CHECKED);
+        else if(s->editor==Editor::Dpi){auto v=get(w,IDC_VALUE);auto slash=v.find(L'/');auto axis=[](const std::wstring& t){if(t.empty()||t.size()>5||t.find_first_not_of(L"0123456789")!=std::wstring::npos)throw std::runtime_error("DPI: introduce X/Y.");return static_cast<unsigned>(std::stoul(t));};auto x=axis(v.substr(0,slash));auto y=slash==std::wstring::npos?x:axis(v.substr(slash+1));changed=p.applyLevelXY(s->block,i,x,y,rgbValue(w),IsDlgButtonChecked(w,IDC_SELECT)==BST_CHECKED);}
         else changed=p.applyButton(s->profile,s->block,i+1,parseAction(w));
         invalidate(w,*s);set(w,IDC_RESULT,changed?L"VERIFICADO por relectura. Pulsa Leer dispositivo antes de otra escritura.":L"Sin cambios; no se envio escritura. Pulsa Leer dispositivo.");return TRUE;
-    }catch(const std::exception& e){invalidate(w,*s);std::wstring t=L"ERROR: ";for(const char* c=e.what();*c;++c)t+=static_cast<unsigned char>(*c);t+=L"\r\nVuelve a leer antes de intentar otra escritura.";set(w,IDC_RESULT,t);return TRUE;}
+    }catch(const std::exception& e){invalidate(w,*s);std::wstring t=L"ERROR: ";t+=widen(e.what());t+=L"\r\nVuelve a leer antes de intentar otra escritura.";set(w,IDC_RESULT,t);return TRUE;}
 }
 }
 void openEditor(HWND owner,Mode mode,Editor editor){State state{mode,editor};if(DialogBoxParamW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(IDD_EDITOR),owner,dialog,reinterpret_cast<LPARAM>(&state))==-1)MessageBoxW(owner,L"No se pudo abrir el editor.",L"AJ159APEXControl",MB_OK|MB_ICONERROR);}

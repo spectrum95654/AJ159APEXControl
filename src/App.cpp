@@ -1,3 +1,4 @@
+#include "Text.h"
 #include "App.h"
 #include "Hid.h"
 #include "Decode.h"
@@ -7,7 +8,7 @@
 #include <cwchar>
 namespace aj159apexcontrol {
 namespace {
-std::wstring widen(const char* s){std::wstring w;while(*s)w+=static_cast<unsigned char>(*s++);return w;}
+
 std::wstring hexBlock(const Block& b){std::wostringstream s;s<<std::uppercase<<std::hex<<std::setfill(L'0');for(unsigned i=0;i<b.size();++i){if(i%16==0)s<<std::setw(2)<<i<<L": ";s<<std::setw(2)<<static_cast<unsigned>(b[i])<<(i%16==15?L"\r\n":L" ");}return s.str();}
 std::wstring clock(Protocol& p){SYSTEMTIME t{};GetLocalTime(&t);p.syncClock(t.wYear,t.wMonth,t.wDay,t.wHour,t.wMinute,t.wSecond);wchar_t b[96]{};swprintf_s(b,L"Hora local enviada: %04u-%02u-%02u %02u:%02u:%02u",static_cast<unsigned>(t.wYear),static_cast<unsigned>(t.wMonth),static_cast<unsigned>(t.wDay),static_cast<unsigned>(t.wHour),static_cast<unsigned>(t.wMinute),static_cast<unsigned>(t.wSecond));return b;}
 std::wstring statusText(const Block& b){return L"F7 (estado bruto):\r\n"+hexBlock(b)+L"Bateria: "+(batteryAvailable(b)?std::to_wstring(b[2])+L" % (ultima respuesta HID valida)":L"No disponible / respuesta no valida")+L"\r\n";}
@@ -29,7 +30,11 @@ template<class F> void append(std::wstring& out,const wchar_t* label,F f){try{ou
 std::wstring execute(const std::wstring& cmd,int hz,Mode mode){
     if(cmd==L"--enable-clock-task"){enableClockTask();return L"Tarea activada. Se ejecuta al iniciar sesion, reanudar y desbloquear. Usa Sincronizar ahora para la primera prueba.";}
     if(cmd==L"--disable-clock-task"){disableClockTask();return L"Tarea AJ159APEXControl eliminada (o ya ausente).";}
-    if(cmd!=L"--list"&&cmd!=L"--sync-clock"&&cmd!=L"--get-rate"&&cmd!=L"--set-rate"&&cmd!=L"--status"&&cmd!=L"--diagnostic"&&cmd!=L"--get-d3"&&cmd!=L"--get-dpi"&&cmd!=L"--get-buttons"&&cmd!=L"--get-profile"&&cmd!=L"--diagnostic-all"&&cmd!=L"--set-debounce"&&cmd!=L"--set-profile"&&cmd!=L"--set-dpi1"&&cmd!=L"--mute-forward"&&cmd!=L"--restore-forward"&&cmd!=L"--firmware") throw std::runtime_error("Comando desconocido.");
+    if(cmd!=L"--list"&&cmd!=L"--sync-clock"&&cmd!=L"--get-rate"&&cmd!=L"--set-rate"&&cmd!=L"--status"&&cmd!=L"--diagnostic"&&cmd!=L"--get-d3"&&cmd!=L"--get-dpi"&&cmd!=L"--get-buttons"&&cmd!=L"--get-profile"&&cmd!=L"--diagnostic-all"&&cmd!=L"--set-debounce"&&cmd!=L"--set-profile"&&cmd!=L"--set-dpi1"&&cmd!=L"--mute-forward"&&cmd!=L"--restore-forward"&&cmd!=L"--firmware"&&cmd!=L"--identity"&&cmd!=L"--device-info") throw std::runtime_error("Comando desconocido.");
+    // Reject unsupported operations before opening an HID handle.
+    if(cmd==L"--status"&&!supportsBattery(mode))return L"USB cableado: bateria no disponible.";
+    if((cmd==L"--get-rate"&&!supportsRate(mode))||(cmd==L"--set-rate"&&!supportsRate(mode,hz)))throw std::runtime_error("Frecuencia no habilitada en este transporte.");
+    if(cmd==L"--firmware"&&!supportsFirmwareRead(mode))throw std::runtime_error("Version por receptor pendiente de validacion.");
     OperationLock lock;
     if(cmd==L"--list"){
         std::wostringstream s;auto list=enumerate(true);s<<L"Interfaces HID presentes: "<<list.size()<<L"\r\nDiagnostico de metadatos; no se envian reportes HID.\r\nEl bus se infiere de la jerarquia PnP.\r\n\r\n";
@@ -47,8 +52,18 @@ std::wstring execute(const std::wstring& cmd,int hz,Mode mode){
     if(cmd==L"--set-profile"){if(hz<1||hz>8)throw std::runtime_error("Perfil: 1-8.");return changed(p.setProfile(static_cast<unsigned>(hz-1)));}
     if(cmd==L"--set-dpi1"){if(hz<400||hz>12800||hz%50)throw std::runtime_error("Prueba DPI 1: 400-12800, pasos de 50.");return changed(p.setDpi(0,static_cast<unsigned>(hz)));}
     if(cmd==L"--mute-forward"||cmd==L"--restore-forward")return changed(p.setForward(cmd==L"--mute-forward"));
-    if(cmd==L"--firmware"){if(mode==Mode::Receiver)throw std::runtime_error("Version por receptor pendiente de validacion.");const auto b=p.firmware();if(b[0]!=(mode==Mode::Bluetooth?0x77:0x80))throw std::runtime_error("Respuesta version invalida.");unsigned o=mode==Mode::Bluetooth?2:1;return L"Version candidata: "+std::to_wstring(b[o+1])+L"."+(b[o]<10?L"0":L"")+std::to_wstring(b[o])+L"\r\n"+hexBlock(b);}
-    const auto status=[&]()->std::wstring{if(mode==Mode::Cable)return L"Bateria USB: no disponible (F7 no validado).\r\n";auto b=p.status();if(mode==Mode::Receiver)return statusText(b);return L"77 (estado Bluetooth):\r\n"+hexBlock(b)+L"Bateria candidata: "+(b[0]==0x77&&b[1]<=100?std::to_wstring(b[1])+L" %":L"No disponible")+L"\r\n";};
+    const auto identityText=[&](){const auto b=p.identity();return L"Identificador interno candidato: ID"+std::to_wstring(decodeIdentity(b))+L"\r\n8F (identidad):\r\n"+hexBlock(b);};
+    const auto firmwareText=[&](){const auto b=p.firmware();const auto v=decodeFirmware(b,mode);const auto lo=v&255u;return L"Version candidata: "+std::to_wstring(v>>8)+L"."+(lo<10?L"0":L"")+std::to_wstring(lo)+L"\r\n"+hexBlock(b);};
+    if(cmd==L"--identity")return identityText();
+    if(cmd==L"--firmware")return firmwareText();
+    if(cmd==L"--device-info"){
+        std::wstring out=transport+L"\r\nAJ159 APEX - informacion de solo lectura.\r\n";
+        append(out,L"Identidad",identityText);
+        if(supportsFirmwareRead(mode))append(out,L"Firmware",firmwareText);
+        else out+=L"Firmware por receptor: pendiente de validacion.\r\n";
+        return out+L"Referencia observada en la aplicacion AJAZZ: ID1755_V302 (no es una lectura de este dispositivo).\r\n";
+    }
+    const auto status=[&]()->std::wstring{if(!supportsBattery(mode))return L"Bateria USB: no disponible.\r\n";auto b=p.status();if(mode==Mode::Receiver)return statusText(b);return L"77 (estado Bluetooth):\r\n"+hexBlock(b)+L"Bateria: "+(b[0]==0x77&&b[1]<=100?std::to_wstring(b[1])+L" %":L"No disponible")+L"\r\n";};
     const auto profileText=[&]()->std::wstring{if(mode==Mode::Receiver)return probeText(p,Probe::Profile);return L"Perfil activo (D3): "+std::to_wstring(p.readBlock()[8]+1)+L" de 8\r\n";};
     if(cmd==L"--sync-clock")return clock(p);
     if(cmd==L"--get-rate")return L"Frecuencia almacenada: "+std::to_wstring(p.readRate())+L" Hz. No es una medicion efectiva."+(mode==Mode::Cable?std::wstring(L" Maximo USB: 1000 Hz."):std::wstring());

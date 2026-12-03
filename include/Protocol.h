@@ -9,6 +9,17 @@ using Report = std::array<std::uint8_t,65>;
 inline constexpr std::array<int,7> Rates{125,250,500,1000,2000,4000,8000};
 inline constexpr std::array<std::uint8_t,7> Codes{8,4,2,1,0x84,0x82,0x81};
 enum class Mode { Receiver, Cable, Bluetooth };
+// Capabilities confirmed for the AJ159 APEX by the GearHub USB/BLE tests.
+constexpr bool supportsBattery(Mode mode) noexcept { return mode!=Mode::Cable; }
+constexpr bool supportsRate(Mode mode) noexcept { return mode!=Mode::Bluetooth; }
+constexpr bool supportsRate(Mode mode,int hz) noexcept {
+    if(!supportsRate(mode)||(mode==Mode::Cable&&hz>1000))return false;
+    for(int rate:Rates)if(rate==hz)return true;
+    return false;
+}
+constexpr bool supportsFirmwareRead(Mode mode) noexcept { return mode!=Mode::Receiver; }
+std::uint32_t decodeIdentity(const Block& b);
+unsigned decodeFirmware(const Block& b,Mode mode);
 using BtReport = std::array<std::uint8_t,66>;
 BtReport packBluetooth(const Report& p);
 struct Transport {
@@ -34,6 +45,7 @@ using ButtonAction = std::array<std::uint8_t,4>;
 Block buildSettingWrite(const Block& current,Setting setting,unsigned value);
 unsigned settingValue(const Block& current,Setting setting);
 Block buildLevelWrite(const Block& current,unsigned profile,unsigned level,unsigned dpi,unsigned rgb,bool select);
+Block buildLevelWriteXY(const Block& current,unsigned profile,unsigned level,unsigned x,unsigned y,unsigned rgb,bool select);
 bool validButtonAction(const ButtonAction& action) noexcept;
 Block buildButtonWrite(unsigned profile,unsigned slot,const std::array<std::uint8_t,4>& action);
 struct StableButtons { Block block{}; unsigned attempts=0; bool consistent=false; };
@@ -69,6 +81,8 @@ public:
     // Explicit global reset. No legacy F6/FE routing, no automatic retry.
     Block factoryReset();
     Block firmware();
+    Block identity();
+    bool applyLevelXY(const Block& snapshot,unsigned level,unsigned x,unsigned y,unsigned rgb,bool select);
     void syncClock(unsigned year,unsigned month,unsigned day,unsigned hour,unsigned minute,unsigned second);
 };
 }

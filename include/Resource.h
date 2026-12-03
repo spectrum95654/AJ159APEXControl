@@ -1,3 +1,4 @@
+#define IDI_APP_ICON 100
 #define IDD_EDITOR 200
 #define IDC_CONTEXT 201
 #define IDC_ITEM 202
