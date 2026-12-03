@@ -20,7 +20,7 @@
 #include <utility>
 namespace {
 using aj159apexcontrol::widen;
-constexpr int Read=101, Apply=102, Sync=103, Inspect=104, List=105, Enable=106, Disable=107, Rate=108, Output=109, Status=110, Dpi=111, Buttons=112, Profile=113, All=114, Save=115, Compare=116, D3=117, ModeBox=118, Firmware=124, GeneralEditor=126, DpiEditor=127, ButtonEditor=128, FactoryReset=129, RefreshButton=130, RateLabel=131;
+constexpr int Read=101, Apply=102, Sync=103, Inspect=104, List=105, Enable=106, Disable=107, Rate=108, Output=109, Status=110, Dpi=111, Buttons=112, Profile=113, All=114, Save=115, Compare=116, D3=117, ModeBox=118, Firmware=124, GeneralEditor=126, DpiEditor=127, ButtonEditor=128, FactoryReset=129, RefreshButton=130, RateLabel=131, Credits=132;
 using aj159apexcontrol::Mode;
 HWND combo=nullptr,output=nullptr,modeBox=nullptr,connection=nullptr;
 HDEVNOTIFY notifications=nullptr;
@@ -106,7 +106,9 @@ LRESULT CALLBACK wnd(HWND w,UINT m,WPARAM wp,LPARAM lp){switch(m){case WM_CREATE
     control(w,L"BUTTON",L"Editar botones",WS_TABSTOP,273,311,112,30,ButtonEditor);
     control(w,L"BUTTON",L"Info. equipo",WS_TABSTOP,395,311,101,30,Firmware);
     control(w,L"BUTTON",L"Restaurar configuracion de fabrica",WS_TABSTOP,16,350,480,30,FactoryReset);
-    output=control(w,L"EDIT",L"Listo. Cierra el configurador oficial antes de operar.\r\nNo se modifica firmware ni imagenes.",ES_MULTILINE|ES_READONLY|ES_AUTOVSCROLL|ES_AUTOHSCROLL|WS_VSCROLL|WS_HSCROLL|WS_TABSTOP,16,390,480,260,Output,WS_EX_CLIENTEDGE);
+    output=control(w,L"EDIT",L"Listo. Cierra el configurador oficial antes de operar.\r\nNo se modifica firmware ni imagenes.",ES_MULTILINE|ES_READONLY|ES_AUTOVSCROLL|ES_AUTOHSCROLL|WS_VSCROLL|WS_HSCROLL|WS_TABSTOP,16,390,480,222,Output,WS_EX_CLIENTEDGE);
+    control(w,L"STATIC",L"By Abel Ledo  |  Spectrum Engineer Technologies",0,16,632,360,22);
+    control(w,L"BUTTON",L"Cr\u00e9ditos",WS_TABSTOP,395,625,101,28,Credits);
     SendMessageW(output,EM_SETLIMITTEXT,1024*1024,0);SendMessageW(output,WM_SETFONT,reinterpret_cast<WPARAM>(GetStockObject(ANSI_FIXED_FONT)),TRUE);
     DEV_BROADCAST_DEVICEINTERFACE_W filter{};filter.dbcc_size=sizeof(filter);filter.dbcc_devicetype=DBT_DEVTYP_DEVICEINTERFACE;HidD_GetHidGuid(&filter.dbcc_classguid);
     notifications=RegisterDeviceNotificationW(w,&filter,DEVICE_NOTIFY_WINDOW_HANDLE);
@@ -118,6 +120,16 @@ case WM_COMMAND:
     if(LOWORD(wp)==ModeBox&&HIWORD(wp)==CBN_SELCHANGE){refreshDevices(w);return 0;}
     if(HIWORD(wp)!=BN_CLICKED)break;
     {const int id=LOWORD(wp);
+    if(id==Credits){
+        MessageBoxW(w,L"AJ159APEXControl v0.1.8 (x64)\n\n"
+                     L"Abel Elias Ledo Amachi\n"
+                     L"Spectrum Engineer Technologies\n"
+                     L"a.ledo.amachi@gmail.com\n\n"
+                     L"Configurador independiente para AJAZZ AJ159 APEX.\n"
+                     L"C++17 / Win32 nativo.",
+                     L"Cr\u00e9ditos - AJ159APEXControl",MB_OK|MB_ICONINFORMATION);
+        return 0;
+    }
     if(id==RefreshButton){refreshDevices(w);return 0;}
     if(id!=List&&id!=Save&&id!=Compare&&id!=Enable&&id!=Disable&&id!=Sync){
         const bool unchanged=refreshDevices(w);

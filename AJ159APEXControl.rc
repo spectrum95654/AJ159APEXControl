@@ -12,7 +12,10 @@ BEGIN
  BEGIN
   BLOCK "040904B0"
   BEGIN
-   VALUE "FileDescription", "AJ159APEXControl - AJ159 APEX\0"
+   VALUE "CompanyName", "Spectrum Engineer Technologies\0"
+   VALUE "FileDescription", "AJ159APEXControl - By Abel Elias Ledo Amachi\0"
+   VALUE "Comments", "By Abel Elias Ledo Amachi\0"
+   VALUE "LegalCopyright", "Copyright (c) 2026 Abel Elias Ledo Amachi\0"
    VALUE "FileVersion", "0.1.8\0"
    VALUE "InternalName", "AJ159APEXControl\0"
    VALUE "OriginalFilename", "AJ159APEXControl.exe\0"

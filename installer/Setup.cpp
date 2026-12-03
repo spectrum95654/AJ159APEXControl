@@ -22,7 +22,7 @@ fs::path shortcut(){return known(FOLDERID_Programs)/L"AJ159APEXControl.lnk";}
 void makeShortcut(const fs::path& app){ComPtr<IShellLinkW> link;hrcheck(CoCreateInstance(CLSID_ShellLink,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(link.GetAddressOf())),"Crear acceso directo.");hrcheck(link->SetPath(app.c_str()),"Ruta de acceso directo.");hrcheck(link->SetWorkingDirectory(app.parent_path().c_str()),"Carpeta de acceso directo.");ComPtr<IPersistFile> persist;hrcheck(link.As(&persist),"Guardar acceso directo.");hrcheck(persist->Save(shortcut().c_str(),TRUE),"Guardar acceso directo.");}
 void registerUninstall(const fs::path& setup){HKEY key=nullptr;check(RegCreateKeyExW(HKEY_CURRENT_USER,uninstallKey,0,nullptr,0,KEY_SET_VALUE,nullptr,&key,nullptr)==ERROR_SUCCESS,"Registrar desinstalador.");
     auto set=[&](const wchar_t* name,const std::wstring& value){return RegSetValueExW(key,name,0,REG_SZ,reinterpret_cast<const BYTE*>(value.c_str()),static_cast<DWORD>((value.size()+1)*sizeof(wchar_t)))==ERROR_SUCCESS;};
-    bool ok=set(L"DisplayName",L"AJ159APEXControl")&&set(L"DisplayVersion",L"0.1.8")&&set(L"UninstallString",L"\""+setup.wstring()+L"\" --uninstall")&&set(L"DisplayIcon",(setup.parent_path()/exeName).wstring())&&set(L"InstallLocation",setup.parent_path().wstring());
+    bool ok=set(L"DisplayName",L"AJ159APEXControl")&&set(L"DisplayVersion",L"0.1.8")&&set(L"Publisher",L"Spectrum Engineer Technologies")&&set(L"UninstallString",L"\""+setup.wstring()+L"\" --uninstall")&&set(L"DisplayIcon",(setup.parent_path()/exeName).wstring())&&set(L"InstallLocation",setup.parent_path().wstring());
     DWORD one=1;ok=ok&&RegSetValueExW(key,L"NoModify",0,REG_DWORD,reinterpret_cast<const BYTE*>(&one),sizeof(one))==ERROR_SUCCESS;ok=ok&&RegSetValueExW(key,L"NoRepair",0,REG_DWORD,reinterpret_cast<const BYTE*>(&one),sizeof(one))==ERROR_SUCCESS;RegCloseKey(key);check(ok,"Registrar valores de desinstalacion.");}
 void install(){
     const auto dir=directory(),app=dir/exeName,setup=dir/setupName,tmp=dir/L"AJ159APEXControl.new";
@@ -59,7 +59,7 @@ void uninstall(){
 }
 void report(const std::exception& e){MessageBoxA(nullptr,e.what(),"AJ159APEXControl - Error",MB_OK|MB_ICONERROR);}
 LRESULT CALLBACK window(HWND w,UINT m,WPARAM wp,LPARAM lp){switch(m){case WM_CREATE:
-    CreateWindowW(L"STATIC",L"AJ159APEXControl v0.1.8 (x64)\r\nInstalacion para la cuenta actual.",WS_CHILD|WS_VISIBLE,16,15,330,50,w,nullptr,nullptr,nullptr);
+    CreateWindowW(L"STATIC",L"AJ159APEXControl v0.1.8 (x64)\r\nInstalacion para la cuenta actual.\r\nBy Abel Ledo",WS_CHILD|WS_VISIBLE,16,15,330,50,w,nullptr,nullptr,nullptr);
     CreateWindowW(L"BUTTON",L"Instalar / actualizar",WS_CHILD|WS_VISIBLE|WS_TABSTOP,16,75,155,34,w,reinterpret_cast<HMENU>(static_cast<INT_PTR>(Install)),nullptr,nullptr);
     CreateWindowW(L"BUTTON",L"Desinstalar",WS_CHILD|WS_VISIBLE|WS_TABSTOP,180,75,155,34,w,reinterpret_cast<HMENU>(static_cast<INT_PTR>(Remove)),nullptr,nullptr);return 0;
 case WM_COMMAND:if(HIWORD(wp)==BN_CLICKED){try{if(LOWORD(wp)==Install){install();MessageBoxW(w,L"Instalacion completada. Reloj automatico habilitado.",title,MB_OK|MB_ICONINFORMATION);DestroyWindow(w);}else if(LOWORD(wp)==Remove&&MessageBoxW(w,L"Eliminar la aplicacion y su tarea de reloj?",title,MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2)==IDYES){uninstall();DestroyWindow(w);}}catch(const std::exception& e){report(e);}return 0;}break;

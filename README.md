@@ -1,5 +1,9 @@
 # AJ159APEXControl v0.1.8 — editor nativo experimental
 
+**By Abel Ledo** — Abel Elias Ledo Amachi · Spectrum Engineer Technologies.
+
+Los créditos están disponibles desde la ventana principal, incluso sin un mouse conectado. Los metadatos del ejecutable y el registro del instalador incluyen la autoría o el editor.
+
 Actualización sobre v0.1.3, cuyas lecturas D3/D4/D0 y escrituras de Debounce, perfil, DPI1 y lateral delantero se verificaron en hardware por 2.4 GHz, USB y Bluetooth LE. Los controles ampliados de esta versión requieren su propia validación física. C++17/Win32, Windows x64 exclusivamente (AMD64), runtime C++ estático. Sin procesos residentes, drivers propios, .NET, Electron, WebView, telemetría ni escritura de firmware, imágenes o GIF. La tarea de reloj opcional sigue siendo puntual y usa la base, independientemente del transporte seleccionado.
 
 ## Compilar
