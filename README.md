@@ -147,12 +147,11 @@ El ejecutable y el instalador se generan en `build/Release/`. El instalador inte
 
 ### Publicar una release
 
-1. Sube todos los archivos de la versión a `main`.
-2. Abre **Actions → Build AJ159APEXControl x64 → Run workflow** y selecciona `main`.
-3. Mantén activada la opción `publish_release`. La opción `prerelease` está activada por defecto mientras se completan las pruebas físicas.
-4. Si la compilación y las pruebas pasan, el workflow publica la versión de CMake en **Releases**, con el ZIP portable, el instalador x64 y `SHA256SUMS.txt`.
+Sube todos los archivos de la versión a la rama predeterminada (`main` o `master`). GitHub Actions compila, ejecuta las pruebas y publica automáticamente la versión indicada en CMake en **Releases** si aún no existe. También puedes publicar mediante un tag `vX.Y.Z` coincidente o desde **Actions → Build AJ159APEXControl x64 → Run workflow**, seleccionando la rama predeterminada y activando `publish_release`.
 
-También se publica al subir un tag `vX.Y.Z` que coincida con la versión de CMake. Los pushes normales a `main` y las solicitudes de cambio solo compilan y generan artefactos. No se sobrescriben releases existentes ni se mueven tags; para publicar cambios nuevos, incrementa la versión. El job de publicación usa `GITHUB_TOKEN` con `contents: write`; no necesita un token personal, aunque las políticas del repositorio deben permitirlo.
+La publicación automática es una release normal; en la ejecución manual puedes marcar `prerelease` si prefieres una versión preliminar. Se incluyen el ZIP portable, el instalador x64 y `SHA256SUMS.txt`. El resumen del job de publicación contiene su enlace. Los pull requests solo compilan y generan artefactos.
+
+No se reemplazan releases existentes ni se mueven tags. Si ya existe un borrador o faltan archivos en una release publicada, el job informa del problema para que se revise manualmente. Para publicar una versión nueva, incrementa la versión en CMake. El job de publicación utiliza `GITHUB_TOKEN` con `contents: write`; no necesita un token personal si las políticas del repositorio permiten la operación.
 
 La versión de compilación está definida en `project(... VERSION ...)` de `CMakeLists.txt`. CMake genera `Version.h` y `version.txt`; el workflow lee este último. Los nombres del artefacto y de los paquetes no necesitan cambiarse manualmente en el YAML cada vez que aumenta la versión. README y CHANGELOG se actualizan al preparar cada versión.
 
