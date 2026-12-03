@@ -1,14 +1,27 @@
 name: Build AJ159APEXControl x64
 on:
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Publicar en GitHub Releases (solo main)'
+        type: boolean
+        default: true
+      prerelease:
+        description: 'Marcar como versión preliminar'
+        type: boolean
+        default: true
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
 permissions:
   contents: read
 jobs:
   build:
     runs-on: windows-2022
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      commit: ${{ steps.version.outputs.commit }}
     steps:
       - uses: actions/checkout@v5
       - name: Configure MSVC x64
@@ -19,7 +32,13 @@ jobs:
         run: |
           $version = (Get-Content build/version.txt -Raw).Trim()
           if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid project version' }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
+            throw "El tag $env:GITHUB_REF_NAME no coincide con CMake (v$version)."
+          }
           "version=$version" >> $env:GITHUB_OUTPUT
+          $commit = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $commit -notmatch '^[0-9a-f]{40}$') { throw 'Invalid commit' }
+          "commit=$commit" >> $env:GITHUB_OUTPUT
       - name: Compile
         run: cmake --build build --config Release --parallel
       - name: Protocol tests (no USB)
@@ -45,3 +64,64 @@ jobs:
           name: AJ159APEXControl-v${{ steps.version.outputs.version }}-x64
           path: dist/
           if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: >-
+      (github.event_name == 'push' && github.ref_type == 'tag') ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_release)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: release-v${{ needs.build.outputs.version }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.build.outputs.commit }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: AJ159APEXControl-v${{ needs.build.outputs.version }}-x64
+          path: dist
+      - name: Verify packages and publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+          COMMIT: ${{ needs.build.outputs.commit }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          set -euo pipefail
+          tag="v${VERSION}"
+          portable="AJ159APEXControl_${tag}_Portable_x64.zip"
+          setup="AJ159APEXControl_${tag}_Setup_x64.exe"
+          test -s "dist/$portable"
+          test -s "dist/$setup"
+          test -s dist/SHA256SUMS.txt
+          (cd dist && sha256sum --check SHA256SUMS.txt)
+
+          # Never replace an existing release or move an existing tag.
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::notice::Release $tag already exists; no files were replaced."
+            exit 0
+          fi
+          args=(--repo "$GITHUB_REPOSITORY" --title "AJ159APEXControl $tag" --generate-notes --target "$COMMIT")
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            if [[ "$(git rev-parse "refs/tags/$tag^{commit}")" != "$COMMIT" ]]; then
+              echo "::error::Tag $tag points to a different commit. Bump the version in CMake."
+              exit 1
+            fi
+            args+=(--verify-tag)
+          elif [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            echo "::error::Expected tag $tag was not found."
+            exit 1
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$PRERELEASE" == true ]] ||
+             [[ "$GITHUB_EVENT_NAME" == push && "$VERSION" == 0.* ]]; then
+            args+=(--prerelease)
+          fi
+          gh release create "$tag" "dist/$portable" "dist/$setup" dist/SHA256SUMS.txt "${args[@]}"
