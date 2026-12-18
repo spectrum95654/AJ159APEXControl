@@ -24,11 +24,9 @@
 #include <shellapi.h>
 #include <commdlg.h>
 #include <commctrl.h>
-#include <map>
 #include <vector>
 #include <array>
 #include <sstream>
-#include <iomanip>
 #include <string>
 #include <string_view>
 #include <algorithm>
@@ -37,7 +35,7 @@
 #include <utility>
 namespace {
 using aj159apexcontrol::widen;
-constexpr int Apply=102, Sync=103, Inspect=104, List=105, Enable=106, Disable=107, Rate=108, Output=109, Dpi=111, Buttons=112, Profile=113, All=114, Save=115, Compare=116, D3=117, ModeBox=118, DeviceInfo=124, FactoryReset=129, RefreshButton=130, RateLabel=131, Credits=132, TransportLabel=135, TftInfo=138, CountdownEditor=141;
+constexpr int Apply=102, Sync=103, Enable=106, Disable=107, Rate=108, Output=109, All=114, Save=115, ModeBox=118, DeviceInfo=124, FactoryReset=129, RefreshButton=130, RateLabel=131, Credits=132, TransportLabel=135, TftInfo=138, CountdownEditor=141;
 using aj159apexcontrol::Mode;
 HWND combo=nullptr,output=nullptr,modeBox=nullptr,connection=nullptr,clockStatus=nullptr,batteryLabel=nullptr,dpiLabel=nullptr,lodLabel=nullptr;
 constexpr int CompactWidth=640, ClientHeight=480;
@@ -57,7 +55,7 @@ std::wstring settingsPath;
 void layout(HWND w);
 void updatePage(HWND w);
 void invalidateMousePages();
-bool tftBusy(){return pages[4].window&&SendMessageW(pages[4].window,aj159apexcontrol::PageBusy,0,0)!=0;}
+bool tftBusy(){return aj159apexcontrol::isTftBusy(pages[4]);}
 std::wstring themePath() noexcept {try{
     const DWORD size=GetEnvironmentVariableW(L"LOCALAPPDATA",nullptr,0);if(!size)return {};
     std::wstring env(size,L'\0');const auto n=GetEnvironmentVariableW(L"LOCALAPPDATA",env.data(),size);if(!n||n>=size)return {};env.resize(n);
@@ -68,7 +66,7 @@ void themeIcon(HDC dc,RECT r,COLORREF ink,COLORREF paper,void*){draw_list_glyph(
 void infoIcon(HDC dc,RECT r,COLORREF ink,COLORREF paper,void*){draw_list_glyph(dc,ListGlyph::Info,r,ink,paper);}
 constexpr const wchar_t* navNames[]={L"Botones",L"DPI",L"Parámetros",L"Macros",L"TFT",L"Sistema"};
 constexpr Glyph navGlyphs[]={Glyph::Mouse,Glyph::Search,Glyph::CurveEditor,Glyph::Report,Glyph::Monitor,Glyph::System};
-ActionPresentation navPresentation(int page){ActionPresentation a{};a.custom_glyph=navGlyphs[page];a.layout.position=ActionIconPosition::Top;a.layout.radius=6;a.layout.icon_size=20;a.layout.padding=3;a.layout.gap=2;a.selected=currentPage==page;return a;}
+ActionPresentation navPresentation(int page){ActionPresentation a{};a.custom_glyph=navGlyphs[page];a.layout.position=ActionIconPosition::Top;a.layout.radius=6;a.layout.icon_size=17;a.layout.padding=3;a.layout.gap=2;a.selected=currentPage==page;return a;}
 
 HDEVNOTIFY notifications=nullptr;
 std::optional<Mode> active;
@@ -122,39 +120,21 @@ bool refreshDevices(HWND w,bool manualStatus=false){
     if(previous!=active||(previousProfile&&observedProfile&&previousProfile!=observedProfile))invalidateMousePages();
     if(profileBox){EnableWindow(profileBox,active&&observedProfile.has_value());SendMessageW(profileBox,CB_SETCURSEL,observedProfile?static_cast<WPARAM>(*observedProfile):static_cast<WPARAM>(-1),0);}
     for(int id:{RateLabel,Rate,Apply})EnableWindow(GetDlgItem(w,id),rate);
-    for(int id:{Inspect,D3,Dpi,Buttons,Profile,All,DeviceInfo,FactoryReset})EnableWindow(GetDlgItem(w,id),active.has_value());
+    for(int id:{All,DeviceInfo,FactoryReset})EnableWindow(GetDlgItem(w,id),active.has_value());
     EnableWindow(GetDlgItem(w,Sync),baseAvailable);EnableWindow(GetDlgItem(w,TftInfo),baseAvailable);
     EnableWindow(GetDlgItem(w,CountdownEditor),active&&*active!=Mode::Bluetooth);
     if(created)updatePage(w);
     return previous==active;
 }
-std::wstring lastDiff=L"Realiza dos lecturas del mismo tipo para comparar.";
-using Captures=std::map<std::wstring,aj159apexcontrol::Block>;
-std::map<std::wstring,Captures> previous;
-Captures parseCaptures(const std::wstring& text){
-    Captures result;std::wistringstream in(text);std::wstring line,label;aj159apexcontrol::Block b{};unsigned rows=0;
-    while(std::getline(in,line)){
-        if(!line.empty()&&line.back()==L'\r')line.pop_back();
-        if(line.size()>3 && line[2]==L' ' && line[3]==L'('){label=line.substr(0,2);rows=0;continue;}
-        if(label.empty()||line.size()<4||line[2]!=L':')continue;
-        std::wistringstream data(line);unsigned offset=0,v=0;wchar_t colon=0;
-        if(!(data>>std::hex>>offset>>colon)||colon!=L':'||offset!=rows*16||rows>=4){label.clear();continue;}
-        bool ok=true;for(unsigned i=0;i<16;++i){if(!(data>>v)||v>255){ok=false;break;}b[offset+i]=static_cast<std::uint8_t>(v);}
-        if(!ok){label.clear();continue;}if(++rows==4){result[label]=b;label.clear();}
-    }return result;
-}
-std::wstring diff(const Captures& a,const Captures& b){
-    std::wostringstream s;s<<L"Comparación con la lectura anterior del mismo tipo:\r\n"<<std::uppercase<<std::hex<<std::setfill(L'0');
-    bool matched=false;for(const auto& item:b){auto it=a.find(item.first);if(it==a.end())continue;matched=true;s<<item.first<<L":\r\n";bool changed=false;for(unsigned i=0;i<64;++i)if(it->second[i]!=item.second[i]){changed=true;s<<L"  0x"<<std::setw(2)<<i<<L": "<<std::setw(2)<<unsigned(it->second[i])<<L" -> "<<std::setw(2)<<unsigned(item.second[i])<<L"\r\n";}if(!changed)s<<L"  Sin cambios.\r\n";}if(!matched)s<<L"No hay bloques comunes.\r\n";return s.str();
-}
 void saveOutput(HWND w){
+    if(diagnosticText.empty()){SetWindowTextW(statusLine,L"Genera primero un diagnóstico.");return;}
     wchar_t path[MAX_PATH]=L"AJ159APEXControl-diagnostico.txt";OPENFILENAMEW of{};of.lStructSize=sizeof(of);of.hwndOwner=w;of.lpstrFilter=L"Texto (*.txt)\0*.txt\0\0";of.lpstrFile=path;of.nMaxFile=MAX_PATH;of.lpstrDefExt=L"txt";of.Flags=OFN_OVERWRITEPROMPT|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR;
     if(!GetSaveFileNameW(&of))return;const auto utf8=aj159apexcontrol::utf8(diagnosticText);
-    HANDLE h=CreateFileW(path,GENERIC_WRITE,0,nullptr,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);DWORD written=0;bool ok=false;if(h!=INVALID_HANDLE_VALUE){ok=WriteFile(h,utf8.data(),static_cast<DWORD>(utf8.size()),&written,nullptr)&&written==utf8.size();CloseHandle(h);}aj159apexcontrol::uiMessage(w,ok?L"Diagnóstico guardado.":L"No se pudo guardar el diagnóstico.",L"AJ159APEXControl",MB_OK|(ok?MB_ICONINFORMATION:MB_ICONERROR));
+    HANDLE h=CreateFileW(path,GENERIC_WRITE,0,nullptr,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);DWORD written=0;bool ok=false;if(h!=INVALID_HANDLE_VALUE){ok=WriteFile(h,utf8.data(),static_cast<DWORD>(utf8.size()),&written,nullptr)&&written==utf8.size();CloseHandle(h);}SetWindowTextW(statusLine,ok?L"Diagnóstico guardado.":L"No se pudo guardar el diagnóstico.");
 }
 
 void diagnosticCell(void*,int row,int,wchar_t* b,int cap) noexcept {if(cap<1)return;b[0]=0;if(row>=0&&static_cast<size_t>(row)<diagnosticRows.size())lstrcpynW(b,diagnosticRows[row].c_str(),cap);}
-void show(const std::wstring& s){diagnosticText=s;diagnosticRows.clear();std::wistringstream stream(s);std::wstring line;while(std::getline(stream,line)){if(!line.empty()&&line.back()==L'\r')line.pop_back();if(line.empty())diagnosticRows.emplace_back();else for(size_t i=0;i<line.size();i+=100)diagnosticRows.push_back(line.substr(i,100));}if(output){grid_set_rows(output,static_cast<int>(diagnosticRows.size()));grid_select(output,-1);grid_scroll_to(output,0);InvalidateRect(output,nullptr,FALSE);}if(statusLine){const auto first=s.substr(0,s.find_first_of(L"\r\n"));SetWindowTextW(statusLine,first.c_str());}}
+void show(const std::wstring& s){diagnosticText=s;diagnosticRows.clear();std::wistringstream stream(s);std::wstring line;while(std::getline(stream,line)){if(!line.empty()&&line.back()==L'\r')line.pop_back();if(!line.empty())for(size_t i=0;i<line.size();i+=75)diagnosticRows.push_back(line.substr(i,75));}if(output){grid_set_rows(output,static_cast<int>(diagnosticRows.size()));grid_select(output,-1);grid_scroll_to(output,0);InvalidateRect(output,nullptr,FALSE);}if(statusLine){const auto first=s.substr(0,s.find_first_of(L"\r\n"));SetWindowTextW(statusLine,first.c_str());}}
 
 void write(const std::wstring& s){HANDLE h=GetStdHandle(STD_OUTPUT_HANDLE);if(!h||h==INVALID_HANDLE_VALUE){if(!AttachConsole(ATTACH_PARENT_PROCESS))return;h=GetStdHandle(STD_OUTPUT_HANDLE);}if(!h||h==INVALID_HANDLE_VALUE)return;std::wstring line=s+L"\r\n";DWORD mode=0,n=0;if(GetConsoleMode(h,&mode)){WriteConsoleW(h,line.data(),static_cast<DWORD>(line.size()),&n,nullptr);return;}const auto b=aj159apexcontrol::utf8(line);if(!b.empty())WriteFile(h,b.data(),static_cast<DWORD>(b.size()),&n,nullptr);}
 HWND control(HWND parent,LPCWSTR type,LPCWSTR text,DWORD style,int x,int y,int w,int h,int id=0,DWORD ex=0){
@@ -171,7 +151,7 @@ void selectRate(int hz) {
     SendMessageW(combo,CB_SETCURSEL,index>=0&&index<count?static_cast<WPARAM>(index):static_cast<WPARAM>(-1),0);
 }
 void perform(const wchar_t* cmd,int hz=0) {
-    show(L"Operando... (mueve el mouse si está suspendido)");
+    SetWindowTextW(statusLine,L"Procesando...");
     UpdateWindow(output);
     HCURSOR old=SetCursor(LoadCursorW(nullptr,IDC_WAIT));
     const std::wstring_view command(cmd);
@@ -182,17 +162,7 @@ void perform(const wchar_t* cmd,int hz=0) {
         auto result=aj159apexcontrol::execute(cmd,hz,selectedMode(),&observedRate,readsBattery?&observedBattery:nullptr);
         if(readsBattery)showBattery(observedBattery);
         if(observedRate)selectRate(observedRate);
-        // Only diagnostics containing raw blocks need the comparison parser.
-        if(result.find(L"00: ")!=std::wstring::npos) {
-            auto captures=parseCaptures(result);
-            if(!captures.empty()) {
-                const std::wstring key=std::wstring(cmd)+std::to_wstring(static_cast<int>(selectedMode()));
-                const auto it=previous.find(key);
-                lastDiff=it==previous.end()?L"Primera captura de este tipo. Repite la lectura para comparar.":diff(it->second,captures);
-                previous[key]=std::move(captures);
-            }
-        }
-        show(result);
+        if(command==L"--set-rate")SetWindowTextW(statusLine,L"Frecuencia guardada.");else if(command==L"--enable-clock-task"||command==L"--disable-clock-task")SetWindowTextW(statusLine,result.c_str());else show(result);
     } catch(const std::exception& e) {
         if(readsBattery)showBattery(std::nullopt);
         if(std::wstring_view(cmd)==L"--get-rate"||std::wstring_view(cmd)==L"--set-rate")selectRate(0);
@@ -206,9 +176,9 @@ void syncGuiClock(bool manual){
     SetWindowTextW(clockStatus,L"Reloj: sincronizando...");
     UpdateWindow(clockStatus);
     try{
-        const auto result=aj159apexcontrol::execute(L"--sync-clock");
-        SetWindowTextW(clockStatus,(L"Reloj: "+result).c_str());
-        if(manual)show(result);
+        aj159apexcontrol::execute(L"--sync-clock");
+        SetWindowTextW(clockStatus,L"Reloj sincronizado");
+        if(manual)SetWindowTextW(statusLine,L"Reloj sincronizado.");
     }catch(const std::exception& e){
         SetWindowTextW(clockStatus,L"Reloj: no sincronizado. Comprueba la base.");
         if(manual)show(L"ERROR: "+widen(e.what()));
@@ -245,18 +215,18 @@ void layout(HWND w){
     header.place(W,dpi);
     const int top=header.content_top()+px(3);
     pos(TransportLabel,margin,top,px(61),px(26));pos(ModeBox,margin+px(62),top,px(125),px(27));
-    place(connection,margin+px(195),top, std::max(px(50),inner-px(390)),px(26));
-    pos(ProfileBox,W-margin-px(152),top,px(81),px(27));pos(RefreshButton,W-margin-px(66),top,px(66),px(27));
-    place(batteryLabel,margin,top+px(31),px(110),px(17));place(dpiLabel,margin+px(118),top+px(31),px(160),px(17));place(lodLabel,margin+px(284),top+px(31),px(140),px(17));
-    const int navY=top+px(53),navH=px(49),gap=px(4);
+    place(connection,margin+px(191),top, std::max(px(50),inner-px(364)),px(26));
+    pos(ProfileBox,W-margin-px(168),top,px(81),px(27));pos(RefreshButton,W-margin-px(82),top,px(82),px(27));
+    place(batteryLabel,margin,top+px(27),px(110),px(17));place(dpiLabel,margin+px(118),top+px(27),px(160),px(17));place(lodLabel,margin+px(284),top+px(27),px(140),px(17));
+    const int navY=top+px(46),navH=px(42),gap=px(4);
     for(int i=0;i<6;++i){const int x=margin+(inner+gap)*i/6;const int right=margin+(inner+gap)*(i+1)/6-gap;pos(NavBase+i,x,navY,right-x,navH);}
     int y=navY+navH+px(6);const bool general=currentPage==2,tft=currentPage==4,system=currentPage==5,rate=active&&aj159apexcontrol::supportsRate(*active);
     for(int id:{RateLabel,Rate,Apply})showControl(w,id,general&&rate);
-    if(general&&rate){pos(RateLabel,margin,y,px(170),px(26));pos(Rate,margin+px(172),y,px(106),px(27));pos(Apply,margin+px(285),y,px(106),px(27));y+=px(33);}
+    if(general&&rate){pos(RateLabel,margin,y,px(170),px(26));pos(Rate,margin+px(172),y,px(106),px(27));pos(Apply,margin+px(285),y,px(128),px(27));y+=px(29);}
     for(int id:{Sync,TftInfo,CountdownEditor,Enable,Disable})showControl(w,id,tft);
     ShowWindow(clockStatus,tft?SW_SHOW:SW_HIDE);
-    if(tft){const int bw=(inner-2*gap)/3;pos(Sync,margin,y,bw,px(27));pos(TftInfo,margin+bw+gap,y,bw,px(27));pos(CountdownEditor,margin+2*(bw+gap),y,inner-2*(bw+gap),px(27));y+=px(30);pos(Enable,margin,y,bw,px(27));pos(Disable,margin+bw+gap,y,bw,px(27));place(clockStatus,margin+2*(bw+gap),y,inner-2*(bw+gap),px(27));y+=px(33);}
-    const int bottom=H-px(33);const int area=std::max(px(40),bottom-y);
+    if(tft){const int bw=(inner-2*gap)/3;pos(Sync,margin,y,bw,px(27));pos(TftInfo,margin+bw+gap,y,bw,px(27));pos(CountdownEditor,margin+2*(bw+gap),y,inner-2*(bw+gap),px(27));y+=px(30);pos(Enable,margin,y,bw,px(27));pos(Disable,margin+bw+gap,y,bw,px(27));place(clockStatus,margin+2*(bw+gap),y,inner-2*(bw+gap),px(27));y+=px(29);}
+    const int bottom=H-px(25);const int area=std::max(px(40),bottom-y);
     const bool editor=currentPage<5&&pages[currentPage].window&&IsWindowEnabled(pages[currentPage].window);
     ShowWindow(viewport,editor?SW_SHOW:SW_HIDE);ShowWindow(pageHint,!system&&!editor?SW_SHOW:SW_HIDE);
     place(pageHint,margin,y,inner,px(38));
@@ -264,11 +234,10 @@ void layout(HWND w){
         pageScroll.set_range(ph,area,px(28));const int scrollW=pageScroll.visible()?px(16):0;
         place(viewport,margin,y,inner-scrollW,area);pageScroll.place(W-margin-px(14),y,area,dpi);positionPage();
     }else{pageScroll.set_range(0,1);}
-    constexpr int diagIds[]={List,Inspect,D3,Dpi,Buttons,Profile,All,Compare,Save,DeviceInfo,FactoryReset};
+    constexpr int diagIds[]={DeviceInfo,All,Save,FactoryReset};
     for(auto id:diagIds)showControl(w,id,system);ShowWindow(output,system?SW_SHOW:SW_HIDE);
-    if(system){const int bw=(inner-2*gap)/3;for(int i=0;i<9;++i)pos(diagIds[i],margin+(i%3)*(bw+gap),y+(i/3)*px(31),bw,px(27));y+=px(94);
-        pos(DeviceInfo,margin,y,inner/2-gap,px(27));pos(FactoryReset,margin+inner/2,y,inner-inner/2,px(27));y+=px(33);place(output,margin,y,inner,std::max(px(40),bottom-y));}
-    place(statusLine,margin,H-px(28),inner,px(22));InvalidateRect(w,nullptr,FALSE);
+    if(system){const int bw=(inner-gap)/2;for(int i=0;i<4;++i)pos(diagIds[i],margin+(i%2)*(bw+gap),y+(i/2)*px(29),bw,px(26));y+=px(60);place(output,margin,y,inner,std::max(px(40),bottom-y));}
+    place(statusLine,margin,H-px(23),inner,px(20));InvalidateRect(w,nullptr,FALSE);
 }
 LRESULT CALLBACK viewportProc(HWND w,UINT m,WPARAM wp,LPARAM lp){
     if(m==WM_ERASEBKGND){RECT r{};GetClientRect(w,&r);fill(reinterpret_cast<HDC>(wp),r,theme_for_window(w).background);return 1;}
@@ -294,12 +263,12 @@ LRESULT CALLBACK wnd(HWND w,UINT m,WPARAM wp,LPARAM lp){
     WNDCLASSW vc{};vc.lpfnWndProc=viewportProc;vc.hInstance=GetModuleHandleW(nullptr);vc.lpszClassName=L"AJ159APEXControl.Viewport";RegisterClassW(&vc);
     viewport=CreateWindowExW(WS_EX_CONTROLPARENT,vc.lpszClassName,L"",WS_CHILD|WS_CLIPCHILDREN|WS_CLIPSIBLINGS,0,0,1,1,w,nullptr,vc.hInstance,nullptr);
     if(!viewport||!pageScroll.create(w,ScrollId,Axis::Vertical,theme_for_window(w)))return -1;
-    pageHint=control(w,L"STATIC",L"Detectando...",SS_CENTERIMAGE,0,0,1,1,PageHint);statusLine=control(w,L"STATIC",L"Listo. Cierra el configurador oficial antes de operar.",SS_CENTERIMAGE|SS_ENDELLIPSIS,0,0,1,1,StatusLine);
+    pageHint=control(w,L"STATIC",L"Detectando...",SS_CENTERIMAGE,0,0,1,1,PageHint);statusLine=control(w,L"STATIC",L"",SS_CENTERIMAGE|SS_ENDELLIPSIS,0,0,1,1,StatusLine);
     control(w,L"STATIC",L"Frecuencia de sondeo (Hz)",SS_CENTERIMAGE,0,0,1,1,RateLabel);
     combo=control(w,L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_TABSTOP,0,0,1,1,Rate);control(w,L"BUTTON",L"Aplicar frecuencia",WS_TABSTOP,0,0,1,1,Apply);
     clockStatus=control(w,L"STATIC",L"Reloj: pendiente",SS_ENDELLIPSIS|SS_CENTERIMAGE,0,0,1,1);
-    for(const auto& b:std::array<std::pair<int,const wchar_t*>,16>{{{Sync,L"Sincronizar ahora"},{TftInfo,L"Información TFT"},{Enable,L"Activar reloj automático"},{Disable,L"Desactivar reloj automático"},{CountdownEditor,L"Cuenta regresiva"},{FactoryReset,L"Restaurar fábrica"},{List,L"Interfaces HID"},{Inspect,L"Estado y D3"},{D3,L"Leer D3"},{Dpi,L"DPI (D4)"},{Buttons,L"Botones (D0)"},{Profile,L"Perfil activo"},{All,L"Diagnóstico completo"},{Compare,L"Comparar anterior"},{Save,L"Guardar TXT"},{DeviceInfo,L"Información del equipo"}}})control(w,L"BUTTON",b.second,WS_TABSTOP,0,0,1,1,b.first);
-    const GridColumn diagnosticColumn[]={{L"Diagnóstico (Ctrl+A / Ctrl+C)",700}};output=create_grid(w,Output,diagnosticColumn,1,0,diagnosticCell,nullptr);if(output){GridStyle gs{};gs.row_height=20;gs.header_height=22;gs.stretch_last=true;grid_set_style(output,gs);if(uiFont)SendMessageW(output,WM_SETFONT,reinterpret_cast<WPARAM>(uiFont),FALSE);grid_set_multiple(output,true);show(L"Listo. No se modifica firmware.");}
+    for(const auto& b:std::array<std::pair<int,const wchar_t*>,9>{{{Sync,L"Sincronizar ahora"},{TftInfo,L"Información TFT"},{Enable,L"Activar reloj automático"},{Disable,L"Desactivar reloj automático"},{CountdownEditor,L"Cuenta regresiva"},{FactoryReset,L"Restaurar fábrica"},{All,L"Diagnóstico completo"},{Save,L"Guardar TXT"},{DeviceInfo,L"Información del equipo"}}})control(w,L"BUTTON",b.second,WS_TABSTOP,0,0,1,1,b.first);
+    const GridColumn diagnosticColumn[]={{L"Información / diagnóstico",540}};output=create_grid(w,Output,diagnosticColumn,1,0,diagnosticCell,nullptr);if(output){GridStyle gs{};gs.row_height=20;gs.header_height=22;gs.stretch_last=true;grid_set_style(output,gs);if(uiFont)SendMessageW(output,WM_SETFONT,reinterpret_cast<WPARAM>(uiFont),FALSE);}
     if(!combo||!modeBox||!profileBox||!output||!connection||!batteryLabel||!dpiLabel||!lodLabel||!pageHint||!statusLine||!clockStatus)return -1;
     created=true;updatePage(w);
     DEV_BROADCAST_DEVICEINTERFACE_W filter{};filter.dbcc_size=sizeof(filter);filter.dbcc_devicetype=DBT_DEVTYP_DEVICEINTERFACE;HidD_GetHidGuid(&filter.dbcc_classguid);
@@ -312,7 +281,7 @@ case WM_MOUSEWHEEL:if(currentPage<5&&pageScroll.wheel(GET_WHEEL_DELTA_WPARAM(wp)
 case WM_ERASEBKGND:return 1;
 case WM_PAINT:{PAINTSTRUCT ps{};auto dc=BeginPaint(w,&ps);if(dc)fill(dc,ps.rcPaint,theme_for_window(w).background);EndPaint(w,&ps);return 0;}
 case WM_CTLCOLORSTATIC:case WM_CTLCOLOREDIT:case WM_CTLCOLORBTN:{auto t=theme_for_window(w);auto dc=reinterpret_cast<HDC>(wp);auto h=reinterpret_cast<HWND>(lp);auto bg=h==output?t.surface:t.background;SetTextColor(dc,h&&!IsWindowEnabled(h)?t.muted:t.text);SetBkColor(dc,bg);SetDCBrushColor(dc,bg);return reinterpret_cast<LRESULT>(GetStockObject(DC_BRUSH));}
-case WM_CLOSE:if(tftBusy()){show(L"Espera a que termine la operación TFT antes de cerrar.");return 0;}break;
+case WM_CLOSE:if(tftBusy()){SetWindowTextW(statusLine,L"Espera a que termine la operación TFT antes de cerrar.");return 0;}break;
 case WM_QUERYENDSESSION:return tftBusy()?FALSE:TRUE;
 case Startup:{
     syncGuiClock(false);
@@ -321,19 +290,19 @@ case Startup:{
 case WM_DEVICECHANGE:if(wp==DBT_DEVICEARRIVAL||wp==DBT_DEVICEREMOVECOMPLETE||wp==DBT_DEVNODES_CHANGED)PostMessageW(w,Refresh,0,0);break;
 case WM_ACTIVATE:break;
 case aj159apexcontrol::PageLayoutChanged:layout(w);return 0;
+case aj159apexcontrol::PageStatus:if(currentPage<5&&lp&&(pages[currentPage].window==reinterpret_cast<HWND>(wp)||(!pages[currentPage].window&&GetParent(reinterpret_cast<HWND>(wp))==viewport))){const auto* text=reinterpret_cast<const wchar_t*>(lp);SetWindowTextW(statusLine,text);if(wcsncmp(text,L"ERROR:",6)==0)show(text);}return 0;
 case aj159apexcontrol::PageChanged:case Refresh:{MSG pending{};while(PeekMessageW(&pending,w,Refresh,Refresh,PM_REMOVE)){}if(IsWindowEnabled(w))refreshDevices(w,true);return 0;}
 case WM_COMMAND:
     if(LOWORD(wp)==ModeBox&&HIWORD(wp)==CBN_SELCHANGE){if(tftBusy()){SendMessageW(modeBox,CB_SETCURSEL,lastModeSelection,0);return 0;}lastModeSelection=static_cast<int>(SendMessageW(modeBox,CB_GETCURSEL,0,0));refreshDevices(w,true);return 0;}
     if(LOWORD(wp)==ProfileBox&&HIWORD(wp)==CBN_SELCHANGE){
         auto i=SendMessageW(profileBox,CB_GETCURSEL,0,0);if(tftBusy()||!active||!observedProfile||i<0||i>7){SendMessageW(profileBox,CB_SETCURSEL,observedProfile?static_cast<WPARAM>(*observedProfile):static_cast<WPARAM>(-1),0);return 0;}
         if(static_cast<unsigned>(i)==*observedProfile)return 0;
-        if(show_dialog(w,{L"Cambiar perfil",L"AJ159APEXControl",L"Los cambios del mouse no aplicados se descartarán al cambiar de perfil. ¿Continuar?",DialogKind::Confirmation})!=DialogResult::Accepted){SendMessageW(profileBox,CB_SETCURSEL,*observedProfile,0);return 0;}
-        if(!refreshDevices(w,true)||!active)return 0;try{show(aj159apexcontrol::execute(L"--set-profile",static_cast<int>(i)+1,*active));invalidateMousePages();}catch(const std::exception& e){show(L"ERROR: "+widen(e.what()));}refreshDevices(w,true);return 0;
+        if(!refreshDevices(w,true)||!active)return 0;try{aj159apexcontrol::execute(L"--set-profile",static_cast<int>(i)+1,*active);SetWindowTextW(statusLine,L"Perfil seleccionado.");invalidateMousePages();}catch(const std::exception& e){show(L"ERROR: "+widen(e.what()));}refreshDevices(w,true);return 0;
     }
     if(HIWORD(wp)!=BN_CLICKED)break;
     {const int id=LOWORD(wp);
     if(id==ThemeButton){if(set_window_theme(w,!dark)&&!settingsPath.empty())WritePrivateProfileStringW(L"UI",L"Dark",dark?L"1":L"0",settingsPath.c_str());return 0;}
-    if(id>=NavBase&&id<NavBase+6){if(tftBusy()){show(L"Operación TFT en curso; espera antes de cambiar de apartado.");return 0;}currentPage=id-NavBase;pageScroll.set_position(0);updatePage(w);return 0;}
+    if(id>=NavBase&&id<NavBase+6){if(tftBusy()){SetWindowTextW(statusLine,L"Espera a que termine la operación TFT.");return 0;}currentPage=id-NavBase;SetWindowTextW(statusLine,L"");pageScroll.set_position(0);updatePage(w);return 0;}
     if(id==Credits){
         aj159apexcontrol::uiMessage(w,L"AJ159APEXControl v" AJ_VERSION_WIDE L" (x64)\n\n"
                      L"Abel Elias Ledo Amachi\n"
@@ -344,16 +313,16 @@ case WM_COMMAND:
                      L"Cr\u00e9ditos - AJ159APEXControl",MB_OK|MB_ICONINFORMATION);
         return 0;
     }
-    if(tftBusy()){show(L"Operación TFT en curso.");return 0;}
+    if(tftBusy()){SetWindowTextW(statusLine,L"Operación TFT en curso.");return 0;}
     if(id==RefreshButton){
-        // The common refresh also reloads assignments when Buttons is active.
-        // Recreate only that page, so initialization reads D0 exactly once.
-        if(currentPage==0)aj159apexcontrol::destroyEditorPage(pages[0]);
+        // Explicit refresh discards the local draft and reloads the current mouse editor.
+        if(currentPage<4)aj159apexcontrol::destroyEditorPage(pages[currentPage]);
+        SetWindowTextW(statusLine,L"");
         refreshDevices(w,true);return 0;
     }
 
-    if(id==TftInfo){try{const auto info=aj159apexcontrol::execute(L"--tft-info");show(info);aj159apexcontrol::uiMessage(w,info.c_str(),L"Información TFT (experimental)",MB_OK|MB_ICONINFORMATION);}catch(const std::exception& e){const auto msg=L"ERROR: "+widen(e.what());show(msg);aj159apexcontrol::uiMessage(w,msg.c_str(),L"Información TFT",MB_OK|MB_ICONWARNING);}return 0;}
-    if(id!=List&&id!=Save&&id!=Compare&&id!=Enable&&id!=Disable&&id!=Sync){
+    if(id==TftInfo){try{const auto info=aj159apexcontrol::execute(L"--tft-info");aj159apexcontrol::uiMessage(w,info.c_str(),L"Información TFT",MB_OK|MB_ICONINFORMATION);}catch(const std::exception& e){const auto msg=L"ERROR: "+widen(e.what());show(msg);aj159apexcontrol::uiMessage(w,msg.c_str(),L"Información TFT",MB_OK|MB_ICONWARNING);}return 0;}
+    if(id!=Save&&id!=Enable&&id!=Disable&&id!=Sync){
         const bool unchanged=refreshDevices(w);
         if(!active||!IsWindowEnabled(GetDlgItem(w,id))){show(L"Transporte no disponible. Mueve el mouse y reintenta.");return 0;}
         if(!unchanged&&id==Apply){show(L"El transporte cambió. Selecciona nuevamente la frecuencia.");return 0;}
@@ -367,22 +336,21 @@ case WM_COMMAND:
     case FactoryReset:{
         const auto mode=selectedMode();
         const wchar_t* transport=aj159apexcontrol::modeName(mode);
-        const std::wstring prompt=std::wstring(L"Transporte: ")+transport+L"\n\nSe perderán los ajustes personalizados del mouse y de sus ocho perfiles. En nuestras pruebas anteriores se conservaron los datos de la pantalla de la base.\n\n¿Restaurar configuración de fábrica?";
+        const std::wstring prompt=std::wstring(L"Transporte: ")+transport+L"\n\nSe perderán los ajustes personalizados del mouse y de sus ocho perfiles. La pantalla de la base se gestiona por separado.\n\n¿Restaurar configuración de fábrica?";
         if(aj159apexcontrol::uiMessage(w,prompt.c_str(),L"Confirmar restauración de fábrica",MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)!=IDYES)return 0;
-        const bool auditMacros=mode!=aj159apexcontrol::Mode::Bluetooth&&aj159apexcontrol::uiMessage(w,L"¿Comparar los 20 slots de macros antes y después del reset? Requiere muchas lecturas HID y puede tardar varios minutos. Si falla la lectura previa no se ejecuta el reset.",L"Auditoría de macros",MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)==IDYES;
         SendMessageW(combo,CB_SETCURSEL,static_cast<WPARAM>(-1),0);
-        invalidateMousePages();previous.clear();lastDiff=L"Capturas anteriores descartadas tras solicitar la restauración.";
+        invalidateMousePages();
         show(L"Restaurando y verificando los ocho perfiles. No desconectes el mouse.");UpdateWindow(output);
         const auto old=SetCursor(LoadCursorW(nullptr,IDC_WAIT));
-        try{show(aj159apexcontrol::restoreFactory(mode,auditMacros));if(aj159apexcontrol::supportsRate(mode))selectRate(1000);PostMessageW(w,Refresh,0,0);}
+        try{show(aj159apexcontrol::restoreFactory(mode));if(aj159apexcontrol::supportsRate(mode))selectRate(1000);PostMessageW(w,Refresh,0,0);}
         catch(const std::exception& e){show(L"ERROR: "+widen(e.what()));}
         SetCursor(old);return 0;
     }
     case DeviceInfo:perform(L"--device-info");return 0;
     case Apply:{auto i=SendMessageW(combo,CB_GETCURSEL,0,0);if(i<0){show(L"Selecciona primero una frecuencia.");return 0;}wchar_t value[16]{};if(SendMessageW(combo,CB_GETLBTEXT,i,reinterpret_cast<LPARAM>(value))>0){const int hz=static_cast<int>(wcstol(value,nullptr,10));if(active&&aj159apexcontrol::supportsRate(*active,hz))perform(L"--set-rate",hz);}return 0;}
-    case Sync:syncGuiClock(true);return 0;case List:perform(L"--list");return 0;case Inspect:perform(L"--diagnostic");return 0;
+    case Sync:syncGuiClock(true);return 0;
     case Enable:perform(L"--enable-clock-task");return 0;
-    case D3:perform(L"--get-d3");return 0;case Dpi:perform(L"--get-dpi");return 0;case Buttons:perform(L"--get-buttons");return 0;case Profile:perform(L"--get-profile");return 0;case All:perform(L"--diagnostic-all");return 0;case Save:saveOutput(w);return 0;case Compare:show(lastDiff);return 0;
+    case All:perform(L"--diagnostic-all");return 0;case Save:saveOutput(w);return 0;
     case Disable:perform(L"--disable-clock-task");return 0;}break;
 case WM_DESTROY:created=false;for(auto& p:pages)aj159apexcontrol::destroyEditorPage(p);pageScroll.destroy();header.destroy();if(notifications)UnregisterDeviceNotification(notifications);PostQuitMessage(0);return 0;}return DefWindowProcW(w,m,wp,lp);}
 bool editorGridChild(HWND h){for(auto p=h;p&&p!=viewport;p=GetParent(p)){const int id=GetDlgCtrlID(p);if(id==IDC_BUTTON_MATRIX||id==IDC_MACRO_LIST)return true;}return false;}

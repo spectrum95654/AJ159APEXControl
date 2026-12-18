@@ -2,7 +2,7 @@
 
 **Configurador independiente para el mouse AJAZZ AJ159 APEX.**
 
-Windows 10/11 x64 · C++17 y Win32 nativo · Español · **v0.2.2 (migración de controles GDIEngine)**
+Windows 10/11 x64 · C++17 y Win32 nativo · Español · **v0.2.3 (interfaz compacta GDIEngine)**
 
 Desarrollado por **Abel Elias Ledo Amachi (By Abel Ledo)** — **Spectrum Engineer Technologies**.
 
@@ -25,7 +25,17 @@ La tabla describe el alcance del código, no una certificación de todas las ope
 
 El reloj de la base TFT es independiente del transporte del mouse.
 
-## Novedades de la v0.2.2
+## Novedades de la v0.2.3
+
+- Edición compacta de los seis apartados, una sola línea de estado y sin cuadros de resultados interactivos.
+- Lectura automática de macros al seleccionar slot; la relectura verificada se reutiliza como nueva referencia. Actualizar recarga el editor actual.
+- Las operaciones habituales se aplican con su botón directo, sin confirmación adicional. Se conserva la confirmación del reset global, del borrado de imágenes de la base y de descartar un diseño TFT al crear otro.
+- Cambiar perfil o transporte, actualizar y cambiar de slot macro descartan los borradores no aplicados correspondientes. Guarda antes de cambiar.
+- La vista Sistema ofrece información, diagnóstico completo, exportación TXT y reset de fábrica; las consultas individuales siguen disponibles en CLI. Se retira la comparación gráfica de capturas y la auditoría opcional de macros durante el reset (su efecto físico sobre macros sigue sin determinarse).
+- Se mantiene fuera de la distribución `include/NativeUi.h` y `src/NativeUi.cpp`; ya no estaban en el ZIP completo de v0.2.2, pero pueden quedar en instalaciones actualizadas por superposición. Los tests de regresión y las notas técnicas se conservan fuera del ejecutable.
+- No se cambia el motor GDIEngine ni el formato de paquetes HID. Compilación MSVC y verificación visual en Windows pendientes.
+
+## Novedades de la v0.2.2 (histórico)
 
 - Botones: matriz GDIGrid, dibujo vectorial con siete puntos seleccionables, categorías de acciones, combinación de teclado y HEX avanzado. Sin selector redundante de tecla ni lectura manual.
 - Macros: matriz GDIGrid y edición individual de eventos; copia y pegado textual, importación y exportación AJM.
@@ -105,8 +115,8 @@ Los binarios se generan mediante GitHub Actions y se publican en la sección **R
 
 | Paquete | Uso |
 |---|---|
-| `AJ159APEXControl_v0.2.2_Portable_x64.zip` | Extraer y ejecutar `AJ159APEXControl.exe`. No registra tareas por defecto. |
-| `AJ159APEXControl_v0.2.2_Setup_x64.exe` | Instalar, actualizar o desinstalar en Archivos de programa. Habilita la tarea de sincronización para la cuenta del escritorio. |
+| `AJ159APEXControl_v0.2.3_Portable_x64.zip` | Extraer y ejecutar `AJ159APEXControl.exe`. No registra tareas por defecto. |
+| `AJ159APEXControl_v0.2.3_Setup_x64.exe` | Instalar, actualizar o desinstalar en Archivos de programa. Habilita la tarea de sincronización para la cuenta del escritorio. |
 | `SHA256SUMS.txt` | Verificar la integridad de los paquetes. |
 
 El instalador nativo utiliza `%ProgramFiles%\AJ159APEXControl` (normalmente `C:\Program Files\AJ159APEXControl`). Crea accesos directos en el escritorio público y en el menú Inicio común, registra la desinstalación para el equipo y muestra la ruta al terminar. Solo el instalador y el desinstalador requieren elevación UAC; el configurador y la tarea de reloj se ejecutan con permisos normales.

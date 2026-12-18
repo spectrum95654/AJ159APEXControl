@@ -34,8 +34,8 @@ template<class F> void append(std::wstring& out,const wchar_t* label,F f){try{ou
 }
 std::wstring execute(const std::wstring& cmd,int hz,Mode mode,int* observedRate,std::optional<unsigned>* observedBattery){
     if(observedBattery)observedBattery->reset();
-    if(cmd==L"--enable-clock-task"){enableClockTask();return L"Tarea activada. Se ejecuta al iniciar sesión, reanudar y desbloquear. Usa Sincronizar ahora para la primera prueba.";}
-    if(cmd==L"--disable-clock-task"){disableClockTask();return L"Tarea AJ159APEXControl eliminada (o ya ausente).";}
+    if(cmd==L"--enable-clock-task"){enableClockTask();return L"Reloj automático activado.";}
+    if(cmd==L"--disable-clock-task"){disableClockTask();return L"Reloj automático desactivado.";}
     if(cmd!=L"--list"&&cmd!=L"--sync-clock"&&cmd!=L"--get-rate"&&cmd!=L"--set-rate"&&cmd!=L"--status"&&cmd!=L"--diagnostic"&&cmd!=L"--get-d3"&&cmd!=L"--get-dpi"&&cmd!=L"--get-buttons"&&cmd!=L"--get-profile"&&cmd!=L"--diagnostic-all"&&cmd!=L"--set-debounce"&&cmd!=L"--set-profile"&&cmd!=L"--set-dpi1"&&cmd!=L"--mute-forward"&&cmd!=L"--restore-forward"&&cmd!=L"--firmware"&&cmd!=L"--identity"&&cmd!=L"--device-info"&&cmd!=L"--tft-info") throw std::runtime_error("Comando desconocido.");
     // Reject unsupported operations before opening an HID handle.
     if(cmd==L"--status"&&!supportsBattery(mode))return L"USB cableado: batería no disponible.";
@@ -98,22 +98,15 @@ std::wstring execute(const std::wstring& cmd,int hz,Mode mode,int* observedRate,
         std::wstring out=transport+L"\r\n";append(out,L"Estado",status);
         Block b{};bool ready=false;append(out,L"D3",[&]{b=p.readBlock();ready=true;return d3Text(b);});
         if(cmd==L"--diagnostic-all"&&ready){append(out,L"D4",[&]{return probeText(p,Probe::Dpi,b[8]);});append(out,L"D0",[&]{return probeText(p,Probe::Buttons,b[8]);});append(out,L"Perfil",profileText);}
-        else if(cmd==L"--diagnostic-all")out+=L"Consultas experimentales omitidas: no hay D3 válido.\r\n";
+        else if(cmd==L"--diagnostic-all")out+=L"Consultas omitidas: no hay D3 válido.\r\n";
         return out;
     }
     throw std::runtime_error("Comando desconocido.");
 }
-std::wstring restoreFactory(Mode mode,bool auditMacros){
+std::wstring restoreFactory(Mode mode){
     OperationLock lock;Hid h(mode);Protocol p(h);
-    std::array<MacroBytes,MacroSlots> before{};
-    auto stableMacro=[&](unsigned slot){const auto raw=p.readMacro(slot);if(p.readMacro(slot)!=raw)throw std::runtime_error("Dos lecturas del slot macro no coinciden.");return raw;};
-    if(auditMacros){if(mode==Mode::Bluetooth)throw std::runtime_error("Auditoría de macros BLE no disponible.");try{for(unsigned i=0;i<MacroSlots;++i)before[i]=stableMacro(i);}catch(const std::exception& e){throw std::runtime_error(std::string("Auditoría previa falló; no se ejecutó el reset. ")+e.what());}}
-    const auto restored=p.factoryReset();
-    std::wstring out=L"RESET VERIFICADO por relectura.\r\nD3 y los ocho perfiles D4/D0 coinciden con las referencias de fábrica.\r\nRuta Reset sin FE 40 ni F6 05. No se escribió en la base TFT.\r\n";
-    if(auditMacros){unsigned unchanged=0,changed=0,emptied=0,unknown=0,initialNonempty=0;for(unsigned i=0;i<MacroSlots;++i){try{const auto after=stableMacro(i);const bool hadEvents=!decodeMacro(before[i]).events.empty();const bool hasEvents=!decodeMacro(after).events.empty();initialNonempty+=hadEvents;if(after==before[i])++unchanged;else ++changed;if(hadEvents&&!hasEvents)++emptied;out+=L"Macro "+std::to_wstring(i+1)+L": "+(after==before[i]?L"igual":hadEvents&&!hasEvents?L"sin eventos tras reset":L"cambió")+L"\r\n";}catch(const std::exception&){++unknown;out+=L"Macro "+std::to_wstring(i+1)+L": no concluyente\r\n";}}
-        out+=L"Macros: "+std::to_wstring(unchanged)+L" iguales, "+std::to_wstring(changed)+L" diferentes, "+std::to_wstring(emptied)+L" vaciadas, "+std::to_wstring(unknown)+L" no concluyentes.\r\n";if(!initialNonempty)out+=L"No se identificaron macros con eventos antes del reset: no demuestra que el reset las borre.\r\n";
-    }else out+=L"Macros no auditadas.\r\n";
-    return out+L"\r\n"+d3Text(restored);
+    p.factoryReset();
+    return L"Configuración de fábrica restaurada. Se verificaron los ocho perfiles.";
 }
 int autoClock(){for(int n=0;n<12;++n){try{execute(L"--sync-clock");return 0;}catch(const std::exception&){if(n<11)Sleep(5000);}}return 1;}
 }

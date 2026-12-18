@@ -118,7 +118,7 @@ public:
     bool applyLevelXY(const Block& snapshot,unsigned level,unsigned x,unsigned y,unsigned rgb,bool select,Block* verified=nullptr);
     void setCountdown(unsigned seconds);
     MacroBytes readMacro(unsigned slot);
-    bool applyMacro(unsigned slot,const MacroBytes& snapshot,const MacroBytes& draft);
+    bool applyMacro(unsigned slot,const MacroBytes& snapshot,const MacroBytes& draft,MacroBytes* verified=nullptr);
     Block readTftVersion(); // raw AD, base only; no mouse routing
     void syncClock(unsigned year,unsigned month,unsigned day,unsigned hour,unsigned minute,unsigned second);
 };

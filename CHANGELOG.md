@@ -1,3 +1,12 @@
+## v0.2.3
+
+- Compacta los seis apartados; elimina los cuadros de resultados y centraliza el estado.
+- Corrige la consulta del estado real de transferencia TFT, elimina mensajes antiguos al cambiar de página y mantiene bloqueo durante transferencias.
+- Elimina confirmaciones redundantes, conserva las destructivas.
+- Carga macros automáticamente y reutiliza la referencia verificada; actualiza el encabezado tras DPI y parámetros.
+- Simplifica Sistema; elimina auditoría de reset opcional y comparación de capturas de la GUI.
+- Retira código de diagnóstico gráfico obsoleto; mantiene fuera del paquete los dos archivos NativeUi eliminados en v0.2.2. Conserva tests automatizados.
+
 ## v0.2.2 — Controles propios GDIEngine
 
 - Botones: matriz y dibujo sincronizados, categorías, HEX avanzado, selección local sin lecturas redundantes y protección del clic izquierdo conservada.

@@ -360,15 +360,15 @@ MacroBytes Protocol::readMacro(unsigned slot){
     }
     return raw;
 }
-bool Protocol::applyMacro(unsigned slot,const MacroBytes& snapshot,const MacroBytes& draft){
+bool Protocol::applyMacro(unsigned slot,const MacroBytes& snapshot,const MacroBytes& draft,MacroBytes* verified){
     const auto packets=macroWritePackets(slot,draft);
     const auto expected=decodeMacro(draft);decodeMacro(snapshot);
     const auto before=readMacro(slot);if(before!=snapshot||readMacro(slot)!=before)throw std::runtime_error("Macro cambió o lectura inconsistente; vuelve a leer.");
-    if(decodeMacro(before)==expected)return false;
+    if(decodeMacro(before)==expected){if(verified)*verified=before;return false;}
     for(const auto& packet:packets)writeBlock(packet);
     io.delay(500);
     const auto after=readMacro(slot);if(decodeMacro(after)!=expected||readMacro(slot)!=after)throw std::runtime_error("Macro escrita pero no verificada; no se repite automáticamente.");
-    return true;
+    if(verified)*verified=after;return true;
 }
 Block Protocol::readTftVersion(){
     if(io.mode()!=Mode::Receiver)throw std::runtime_error("Consulta TFT exclusiva de la base.");
