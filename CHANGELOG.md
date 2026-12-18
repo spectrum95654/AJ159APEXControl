@@ -1,3 +1,9 @@
+## v0.1.23 (experimental)
+
+- Permite reasignar el botón físico izquierdo conservando al menos un botón pulsable con clic izquierdo por perfil.
+- Rechaza macros mientras se pulsa en la rueda.
+- Pruebas simuladas de los tres transportes y protección de atajos CLI.
+
 ## v0.1.22 (experimental)
 
 - Completa D3 doble clic y botón como rueda; nueve acciones oficiales.

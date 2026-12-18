@@ -74,6 +74,7 @@ Block buildDpiWrite(const Block& current,unsigned profile,unsigned level,unsigne
 }
 Block buildButtonWrite(unsigned profile,unsigned slot,const std::array<std::uint8_t,4>& action){
     if(profile>7||!writableButtonSlot(slot)||!validButtonAction(action))throw std::runtime_error("Botón o asignación no autorizados.");
+    if((slot==14||slot==15)&&action[0]==9&&action[1]==2)throw std::runtime_error("La rueda no admite macros mientras se pulsa.");
     Block b{};b[0]=0x50;b[1]=static_cast<std::uint8_t>(profile);b[2]=static_cast<std::uint8_t>(slot);std::copy(action.begin(),action.end(),b.begin()+8);
     checksum(b);
     return b;
@@ -295,10 +296,18 @@ bool Protocol::applyDpiTable(const Block& snapshot,const DpiTable& levels,unsign
 bool Protocol::applyLevelXY(const Block& snapshot,unsigned level,unsigned dpi,unsigned y,unsigned rgb,bool select,Block* verified){
     return applyDpiCommand(snapshot,buildLevelWriteXY(snapshot,snapshot[1],level,dpi,y,rgb,select),verified);
 }
+bool hasUsableLeftClick(const Block& buttons) noexcept {
+    // A wheel direction cannot hold a button for dragging; count only physical press buttons.
+    constexpr ButtonAction left{1,0,0xF0,0};
+    for(unsigned slot=0;slot<=4;++slot)
+        if(std::equal(left.begin(),left.end(),buttons.begin()+4*slot))return true;
+    return false;
+}
 bool Protocol::commitButton(const Block& before,const Block& command,unsigned profile,unsigned slot,const ButtonAction& action){
     auto expected=before;
     std::copy(action.begin(),action.end(),expected.begin()+4*slot);
     if(expected==before)return false;
+    if(!hasUsableLeftClick(expected))throw std::runtime_error("Conserva al menos un botón físico pulsable con la función Clic izquierdo. Asígnala a otro botón primero.");
     if(readBlock()[8]!=profile)throw std::runtime_error("El perfil cambió antes de escribir.");
     writeBlock(command);
     const auto after=readStableButtons(profile);

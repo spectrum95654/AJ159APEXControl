@@ -156,7 +156,7 @@ int main(){try{
     bt=packBluetooth(pack(Block{0x77}));require(bt[0]==6&&bt[1]==0x77&&bt[2]==0,"Bluetooth status envelope");
     Block base{0xD3,0,0,0,0,0,0,0x2C,0,1,6};auto deb=buildD3Write(base,10,5);require(deb[0]==0x53&&deb[7]==0xAC&&deb[10]==5&&deb[9]==1,"debounce packet");
     auto prof=buildD3Write(base,8,7);require(prof[8]==7&&prof[7]==0xAC,"profile packet");
-    auto button=buildButtonWrite(1,3,{3,0,0xE2,0});require(button[0]==0x50&&button[1]==1&&button[2]==3&&button[7]==0xAB&&button[8]==3&&button[10]==0xE2,"captured button packet");rejects([&]{buildButtonWrite(1,0,{3,0,0xE2,0});});
+    auto button=buildButtonWrite(1,3,{3,0,0xE2,0});require(button[0]==0x50&&button[1]==1&&button[2]==3&&button[7]==0xAB&&button[8]==3&&button[10]==0xE2,"captured button packet");require(buildButtonWrite(1,0,{3,0,0xE2,0})[2]==0,"physical left address");
     d4[2]=1;auto dp=buildDpiWrite(d4,7,0,600);require(dp[0]==0x54&&readLe16(dp,8)==600&&readLe16(dp,24)==600,"DPI packet");for(unsigned i=8;i<64;++i)if(i!=8&&i!=9&&i!=24&&i!=25)require(dp[i]==d4[i],"DPI preserve");
     for(auto mode:{Mode::Cable,Mode::Bluetooth}){Mock direct;direct.connection=mode;direct.replies.push_back(pack(base));auto after=base;after[10]=5;direct.replies.push_back(pack(after));Protocol directP(direct);require(directP.setDebounce(5),"direct write");require(direct.sent.size()==3&&direct.sent[0][1]==0xD3&&direct.sent[1]==pack(deb)&&direct.sent[2][1]==0xD3,"direct sequence without FC/F7");rejects([&]{directP.setRate(8000);});require(direct.sent.size()==3,"limit before I/O");}
     // v0.1.4: new editor operations, preserving every unrelated byte.
@@ -269,6 +269,30 @@ int main(){try{
     }
     require(validButtonAction({1,0,0xF5,1})&&validButtonAction({1,0,0xF5,255}),"factory wheel actions");
     require(!validButtonAction({1,0,0xF5,0})&&!validButtonAction({1,0,0xF5,2})&&!validButtonAction({1,0,0xF9,1}),"reject unsupported wheel actions");
+    // Dynamic left-click protection, including the CLI shortcut path.
+    const ButtonAction leftClick{1,0,0xF0,0}, shortcut{0,0xE3,0xE1,8};
+    for(unsigned slot:{14u,15u}){
+        rejects([&]{buildButtonWrite(0,slot,{9,2,0,0});});
+        require(buildButtonWrite(0,slot,{9,1,0,0})[2]==slot,"wheel toggle macro allowed");
+    }
+    for(auto mode:{Mode::Receiver,Mode::Cable,Mode::Bluetooth}){
+        Mock m;m.connection=mode;Protocol p(m);
+        auto reply=[&](const Block& b){if(mode==Mode::Receiver)m.read(b);else m.replies.push_back(pack(b));};
+        auto config=base;config[8]=7;
+        auto before=d0;auto moved=before;std::copy(leftClick.begin(),leftClick.end(),moved.begin()+12);
+        auto reassigned=moved;std::copy(shortcut.begin(),shortcut.end(),reassigned.begin());
+        auto wheelOnly=reassigned;std::copy(shortcut.begin(),shortcut.end(),wheelOnly.begin()+12);std::copy(leftClick.begin(),leftClick.end(),wheelOnly.begin()+56);
+        require(hasUsableLeftClick(before)&&hasUsableLeftClick(reassigned)&&!hasUsableLeftClick(wheelOnly),"usable left click must be a press button");
+        auto readBefore=[&](const Block& b){reply(config);reply(b);reply(b);};
+        auto finish=[&](const Block& b){reply(config);if(mode==Mode::Receiver)m.ready(false);reply(b);reply(b);reply(config);};
+        readBefore(before);rejects([&]{p.applyButton(7,before,0,shortcut);});
+        readBefore(before);finish(moved);require(p.applyButton(7,before,3,leftClick),"assign alternate left first");
+        readBefore(moved);finish(reassigned);require(p.applyButton(7,moved,0,shortcut),"reassign physical left");
+        readBefore(reassigned);rejects([&]{p.applyButton(7,reassigned,3,shortcut);});
+        readBefore(reassigned);rejects([&]{p.setForward(true);});
+        readBefore(reassigned);auto restored=reassigned;std::copy(leftClick.begin(),leftClick.end(),restored.begin());finish(restored);require(p.applyButton(7,reassigned,0,leftClick),"restore physical left");
+        require(m.replies.empty()&&std::count_if(m.sent.begin(),m.sent.end(),[](const Report& r){return r[1]==0x50;})==3,"guard never writes last left; restores normally");
+    }
     for(auto mode:{Mode::Receiver,Mode::Cable,Mode::Bluetooth})for(unsigned slot:{14u,15u}){
         Mock m;m.connection=mode;Protocol p(m);
         auto reply=[&](const Block& b){if(mode==Mode::Receiver)m.read(b);else m.replies.push_back(pack(b));};

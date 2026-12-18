@@ -181,12 +181,12 @@ INT_PTR CALLBACK buttonDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     if(msg==WM_INITDIALOG){
         preferRoundedCorners(w);
         s=reinterpret_cast<State*>(lp);SetWindowLongPtrW(w,DWLP_USER,lp);SetWindowTextW(w,L"Asignaciones de botones");
-        for(auto name:{L"1 - Clic izquierdo (protegido)",L"2 - Clic derecho",L"3 - Clic central",L"4 - Lateral delantero",L"5 - Lateral trasero",L"8 - Rueda arriba",L"9 - Rueda abajo"})add(w,IDC_ITEM,name);
+        for(auto name:{L"1 - Clic izquierdo",L"2 - Clic derecho",L"3 - Clic central",L"4 - Lateral delantero",L"5 - Lateral trasero",L"8 - Rueda arriba",L"9 - Rueda abajo"})add(w,IDC_ITEM,name);
         for(const auto& preset:presets)add(w,IDC_ACTION,preset.label);
         for(unsigned n=0;n<20;++n)for(auto mode:{L"Repeticiones",L"Alternar",L"Mientras se pulsa"}){const auto label=L"Macro "+std::to_wstring(n+1)+L" — "+mode;add(w,IDC_ACTION,label.c_str());}
         for(int id:{IDC_KEY_COMBO1,IDC_KEY_COMBO2,IDC_KEY_COMBO3}){addKey(w,id,0);for(unsigned k=4;k<=0x73;++k)addKey(w,id,k);for(unsigned k=0xE0;k<=0xE7;++k)addKey(w,id,k);select(w,id,0);}set(w,IDC_RAPID_INTERVAL,L"100");set(w,IDC_RAPID_COUNT,L"10");
         select(w,IDC_ITEM,1);select(w,IDC_ACTION,0);SendDlgItemMessageW(w,IDC_VALUE,EM_SETLIMITTEXT,48,0);
-        set(w,IDC_HINT,L"Selecciona un botón y una acción, o introduce 4 bytes HEX. El clic izquierdo está protegido.");
+        set(w,IDC_HINT,L"Conserva al menos un botón pulsable con clic izquierdo. Para trasladarlo, asígnalo primero a otro botón.");
         buttonsEnabled(w,*s,false);set(w,IDC_CONTEXT,L"Leyendo dispositivo...");PostMessageW(w,WM_COMMAND,MAKEWPARAM(IDC_READ,BN_CLICKED),0);return TRUE;
     }
     if(msg==WM_CLOSE){EndDialog(w,0);return TRUE;}
@@ -214,6 +214,11 @@ INT_PTR CALLBACK buttonDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         const auto slot=ApexButtonSlots[index(w,IDC_ITEM,static_cast<unsigned>(ApexButtonSlots.size()))];
         if(!writableButtonSlot(slot))return TRUE;
         const auto action=parseAction(w);
+        auto expected=s->block;std::copy(action.begin(),action.end(),expected.begin()+4*slot);
+        if(expected!=s->block&&!hasUsableLeftClick(expected)){
+            set(w,IDC_RESULT,L"Conserva al menos un botón pulsable con clic izquierdo. Asígnalo a otro botón primero.");return TRUE;
+        }
+        if((slot==14||slot==15)&&action[0]==9&&action[1]==2){set(w,IDC_RESULT,L"La rueda no admite macros mientras se pulsa.");return TRUE;}
         if((slot==14||slot==15)&&MessageBoxW(w,L"La reasignación de la rueda se ha identificado en el software oficial, pero falta validarla físicamente. ¿Aplicar?",L"Confirmación",MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)!=IDYES)return TRUE;
         if((action[0]==9||action[0]==0x0A)&&s->mode==Mode::Bluetooth)throw std::runtime_error("Esta asignación experimental aún no está habilitada por BLE.");
         if((action[0]==9||action[0]==0x0A)&&MessageBoxW(w,L"Asignación experimental. Para macros, configura primero el contenido del slot. ¿Continuar?",L"Confirmación",MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)!=IDYES)return TRUE;

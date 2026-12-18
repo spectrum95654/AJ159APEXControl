@@ -54,8 +54,9 @@ using ButtonAction = std::array<std::uint8_t,4>;
 // Physical APEX layout FP: visual keys 1–5, 8, 9; D0 matrix sra.
 inline constexpr std::array<unsigned,7> ApexButtonSlots{0,1,2,3,4,14,15};
 constexpr bool writableButtonSlot(unsigned slot) noexcept {
-    return (slot>=1&&slot<=4)||slot==14||slot==15;
+    return slot<=4||slot==14||slot==15;
 }
+bool hasUsableLeftClick(const Block& buttons) noexcept;
 Block buildSettingWrite(const Block& current,Setting setting,unsigned value);
 unsigned settingValue(const Block& current,Setting setting);
 Block buildGeneralWrite(const Block& current,const GeneralValues& values);

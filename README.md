@@ -2,7 +2,7 @@
 
 **Configurador independiente para el mouse AJAZZ AJ159 APEX.**
 
-Windows 10/11 x64 · C++17 y Win32 nativo · Español · **v0.1.22 (experimental)**
+Windows 10/11 x64 · C++17 y Win32 nativo · Español · **v0.1.23 (experimental)**
 
 Desarrollado por **Abel Elias Ledo Amachi (By Abel Ledo)** — **Spectrum Engineer Technologies**.
 
@@ -25,7 +25,13 @@ La tabla describe el alcance del código, no una certificación de todas las ope
 
 El reloj de la base TFT es independiente del transporte del mouse.
 
-## Novedades de la v0.1.22
+## Novedades de la v0.1.23
+
+- Protección dinámica del clic izquierdo por perfil, comprobada contra D0 actual antes de escribir, incluso en los atajos CLI. Los siete controles son editables; la rueda no cuenta como botón pulsable de respaldo.
+- Se rechazan macros mientras se pulsa en las dos direcciones de rueda, como en el software oficial.
+- La compilación MSVC y la validación física de estos cambios siguen pendientes.
+
+## Novedades de la v0.1.22 (histórico)
 
 - D3: intervalo doble clic y botón como rueda (1–255). Bluetooth conserva el código de frecuencia no configurable aunque sea desconocido; USB y receptor mantienen sus validaciones.
 - Botones: nueve acciones adicionales, matriz en lista de los siete controles, tres selectores HID, captura de atajos Win32 (Ctrl/Alt/Shift + tecla admitida), edición de rapid-fire. Mantiene clic izquierdo protegido.
@@ -70,8 +76,8 @@ Los binarios se generan mediante GitHub Actions y se publican en la sección **R
 
 | Paquete | Uso |
 |---|---|
-| `AJ159APEXControl_v0.1.22_Portable_x64.zip` | Extraer y ejecutar `AJ159APEXControl.exe`. No registra tareas por defecto. |
-| `AJ159APEXControl_v0.1.22_Setup_x64.exe` | Instalar, actualizar o desinstalar en Archivos de programa. Habilita la tarea de sincronización para la cuenta del escritorio. |
+| `AJ159APEXControl_v0.1.23_Portable_x64.zip` | Extraer y ejecutar `AJ159APEXControl.exe`. No registra tareas por defecto. |
+| `AJ159APEXControl_v0.1.23_Setup_x64.exe` | Instalar, actualizar o desinstalar en Archivos de programa. Habilita la tarea de sincronización para la cuenta del escritorio. |
 | `SHA256SUMS.txt` | Verificar la integridad de los paquetes. |
 
 El instalador nativo utiliza `%ProgramFiles%\AJ159APEXControl` (normalmente `C:\Program Files\AJ159APEXControl`). Crea accesos directos en el escritorio público y en el menú Inicio común, registra la desinstalación para el equipo y muestra la ruta al terminar. Solo el instalador y el desinstalador requieren elevación UAC; el configurador y la tarea de reloj se ejecutan con permisos normales.
@@ -122,7 +128,7 @@ Se mantienen los límites anteriores de los demás ajustes; la ampliación de su
 
 ### Editar botones
 
-Permite editar clic derecho, clic central, los dos botones laterales y ambas direcciones de rueda mediante funciones conocidas, teclado, multimedia, DPI y pulsación repetida (Rapid-fire). El clic izquierdo y los registros no identificados están protegidos. Incluye macros internas experimentales por USB y 2.4 GHz. Se pueden introducir cuatro bytes HEX de formatos conocidos; se rechazan las asignaciones no autorizadas.
+Permite editar los siete controles físicos mediante funciones conocidas, teclado, multimedia, DPI y pulsación repetida (Rapid-fire). Debe quedar al menos un botón pulsable (slots 0–4) con clic izquierdo; para trasladarlo, asignarlo primero a otro botón y verificar la escritura. Los registros no identificados están protegidos. La rueda no admite macros mientras se pulsa. Incluye macros internas experimentales por USB y 2.4 GHz. Se pueden introducir cuatro bytes HEX de formatos conocidos; se rechazan las asignaciones no autorizadas.
 
 ### Restaurar configuración de fábrica
 
