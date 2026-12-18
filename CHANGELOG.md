@@ -1,3 +1,19 @@
+## v0.2.2 — Controles propios GDIEngine
+
+- Botones: matriz y dibujo sincronizados, categorías, HEX avanzado, selección local sin lecturas redundantes y protección del clic izquierdo conservada.
+- Macros y diagnóstico: matrices GDIGrid; editor de eventos y copia/pegado; diagnóstico TXT íntegro.
+- Confirmaciones, cuenta regresiva e instalador integrados con el motor estático; selectores de archivo y UAC del sistema conservados.
+- Elimina NativeUi.h y NativeUi.cpp; no cambia el núcleo HID, TFT, macros ni reset.
+- 2 suites portátiles de la aplicación y 28 del motor superadas. MSVC, validación visual y física pendientes.
+
+## v0.2.1 — Asignaciones sin lectura manual
+
+- Sustituye el botón local «Leer dispositivo» por la etiqueta «Tecla».
+- Carga D0 al abrir Botones; seleccionar una tecla no realiza I/O.
+- Tras aplicar o restaurar una asignación, actualiza la matriz desde el bloque D0 ya verificado, sin exigir otra lectura manual.
+- El botón global Actualizar permite recargar Botones y recuperarse de errores o cambios externos; descarta la edición pendiente de esa página.
+- Conserva las comprobaciones D0/D3 previas y posteriores a la escritura, así como el núcleo HID original.
+
 ## v0.2.0 — Diseño A, migración gráfica preliminar
 
 - Dependencia estática de GDIEngine `main` mediante CMake y GitHub Actions; SHA del motor registrado en el portable.

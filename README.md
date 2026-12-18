@@ -2,7 +2,7 @@
 
 **Configurador independiente para el mouse AJAZZ AJ159 APEX.**
 
-Windows 10/11 x64 · C++17 y Win32 nativo · Español · **v0.2.0 (migración gráfica preliminar)**
+Windows 10/11 x64 · C++17 y Win32 nativo · Español · **v0.2.2 (migración de controles GDIEngine)**
 
 Desarrollado por **Abel Elias Ledo Amachi (By Abel Ledo)** — **Spectrum Engineer Technologies**.
 
@@ -25,7 +25,17 @@ La tabla describe el alcance del código, no una certificación de todas las ope
 
 El reloj de la base TFT es independiente del transporte del mouse.
 
-## Novedades de la v0.2.0
+## Novedades de la v0.2.2
+
+- Botones: matriz GDIGrid, dibujo vectorial con siete puntos seleccionables, categorías de acciones, combinación de teclado y HEX avanzado. Sin selector redundante de tecla ni lectura manual.
+- Macros: matriz GDIGrid y edición individual de eventos; copia y pegado textual, importación y exportación AJM.
+- Confirmaciones con GDIDialog, controles de cuenta regresiva, estados, diagnóstico e instalador con GDIEngine.
+- Enlace estático desde main, sin modificar el motor ni el núcleo HID. Eliminados `include/NativeUi.h` y `src/NativeUi.cpp`.
+- Los selectores de archivos, UAC y avisos sin ventana propietaria siguen siendo del sistema. Win32 se conserva como plataforma; GDI+ decodifica imágenes y el lienzo copia píxeles mediante GDI. Los recursos RC sirven de plantilla de distribución.
+- Pruebas portátiles superadas: 2 suites de la aplicación y 28 del motor. Pendiente compilación MSVC y validación visual/física; no es una certificación de migración al 100 % en ejecución.
+- Para actualizar con un ZIP superpuesto, eliminar explícitamente los dos archivos obsoletos. Ver [registro de migración](docs/MIGRACION_GDIENGINE_v0.2.2.md).
+
+## Novedades de la v0.2.0 (histórico)
 
 - Diseño A: seis apartados superiores, encabezado de GDIEngine, temas claro/oscuro, transporte y perfil visibles.
 - Editores de botones, DPI, parámetros, macros y TFT embebidos en la ventana; desplazamiento para conservar todos los controles de v0.1.24. No es todavía un rediseño píxel a píxel de las páginas.
@@ -95,8 +105,8 @@ Los binarios se generan mediante GitHub Actions y se publican en la sección **R
 
 | Paquete | Uso |
 |---|---|
-| `AJ159APEXControl_v0.2.0_Portable_x64.zip` | Extraer y ejecutar `AJ159APEXControl.exe`. No registra tareas por defecto. |
-| `AJ159APEXControl_v0.2.0_Setup_x64.exe` | Instalar, actualizar o desinstalar en Archivos de programa. Habilita la tarea de sincronización para la cuenta del escritorio. |
+| `AJ159APEXControl_v0.2.2_Portable_x64.zip` | Extraer y ejecutar `AJ159APEXControl.exe`. No registra tareas por defecto. |
+| `AJ159APEXControl_v0.2.2_Setup_x64.exe` | Instalar, actualizar o desinstalar en Archivos de programa. Habilita la tarea de sincronización para la cuenta del escritorio. |
 | `SHA256SUMS.txt` | Verificar la integridad de los paquetes. |
 
 El instalador nativo utiliza `%ProgramFiles%\AJ159APEXControl` (normalmente `C:\Program Files\AJ159APEXControl`). Crea accesos directos en el escritorio público y en el menú Inicio común, registra la desinstalación para el equipo y muestra la ruta al terminar. Solo el instalador y el desinstalador requieren elevación UAC; el configurador y la tarea de reloj se ejecutan con permisos normales.
@@ -107,7 +117,7 @@ La tarea automática corresponde a la cuenta del escritorio que realizó la prim
 2. Abre la aplicación y deja el transporte en **Automático**. Si el mouse está suspendido o cambiaste su interruptor, muévelo y pulsa **Actualizar**.
 3. Usa el panel de configuración. Pulsa **Diagnóstico y pruebas…** para desplegar las herramientas avanzadas y la selección manual a la derecha; vuelve a pulsar para ocultarlas.
 4. Abre el editor correspondiente: los valores se leen automáticamente. Modifica los ajustes y pulsa **Aplicar cambio** o **Aplicar cambios**.
-5. La escritura se ejecuta sin otro cuadro de confirmación y se verifica mediante relectura. En Botones, vuelve a leer antes de otra escritura. Si falla una verificación, actualiza antes de reintentar.
+5. La escritura se verifica mediante relectura y solicita confirmación cuando corresponde. En Botones, la tabla D0 se carga automáticamente y se actualiza tras cada escritura verificada. Seleccionar otra tecla usa la tabla local, sin lecturas adicionales. Si falla una verificación, pulsa Actualizar arriba (recarga la página de Botones y descarta su edición pendiente) antes de reintentar.
 
 La detección automática utiliza eventos de Windows y verificaciones puntuales (prioridad USB, 2.4 GHz, Bluetooth). Si hay varias interfaces del mismo transporte, se rechaza la selección automática; desconecta otros dispositivos compatibles o utiliza la selección manual si es inequívoca. La presencia de la base no garantiza que el mouse esté conectado por 2.4 GHz.
 
@@ -123,7 +133,7 @@ La tabla presenta los ocho niveles simultáneamente. Modifica directamente los c
 
 - **Habilitado**: marca o desmarca la casilla. Un nivel deshabilitado se escribe como `0/0`. Los valores pendientes se mantienen al volver a marcar la casilla antes de aplicar; si el nivel ya estaba deshabilitado en el dispositivo, introduce valores no nulos.
 - **Activo**: marca exactamente un nivel habilitado. Si deshabilitas el activo, elige otro antes de aplicar. No se permite guardar una tabla sin un nivel activo válido.
-- **Color RGB**: se muestra el código hexadecimal en un botón por fila; púlsalo para abrir el selector nativo de Windows. No hay un campo de texto RGB editable. Los colores pueden afectar a otros perfiles.
+- **Color RGB**: se muestra el código hexadecimal en un botón por fila; púlsalo para abrir el selector de colores de GDIEngine. No hay un campo de texto RGB editable. Los colores pueden afectar a otros perfiles.
 - **Aplicar cambios**: valida todas las filas, compara el bloque D4 actual con la lectura inicial, realiza una sola escritura `54` cuando hay diferencias y verifica mediante relectura. Se conservan los demás bytes. Las casillas y el selector de colores no escriben por sí solos.
 - **Leer dispositivo** descarta las ediciones no guardadas y carga la tabla real. Cerrar sin aplicar tampoco escribe. Un error de comunicación requiere una nueva lectura antes de escribir.
 - Desde la v0.1.9 se permite ampliar el campo de tabla D4 de `06` a `08` al habilitar el nivel 7 u 8. La regla está probada con datos simulados; falta confirmar físicamente esta transición tras un reset.
@@ -234,10 +244,12 @@ src/
   FactoryReset.cpp               Reset y referencias de fábrica
   Hid.cpp                        Comunicación y enumeración HID
   Protocol.cpp                   Paquetes, validación y escrituras
-  Settings.cpp                   Editores Win32
-  NativeUi.cpp                   Estilos visuales, fuentes y esquinas nativas
+  Settings.cpp                   Editores de configuración
+  ExtraUi.cpp                    Editores de macros y TFT
+  EditorPage.cpp                 Adaptación de páginas a GDIEngine
 installer/                       Instalación y desinstalación para el equipo
 tests/ProtocolTests.cpp          Pruebas del núcleo sin hardware
+tests/ButtonEditorTests.cpp      Pruebas del modelo de asignaciones
 .github/workflows/build.yml      Compilación, empaquetado y publicación x64
 ```
 

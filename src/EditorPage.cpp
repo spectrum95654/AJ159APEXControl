@@ -1,6 +1,7 @@
 #include "EditorPage.h"
 #include "Resource.h"
 #include "GDIAction.hpp"
+#include "UiDialog.h"
 #include "GDIControls.hpp"
 #include "GDIDropdown.hpp"
 #include "GDIInput.hpp"
@@ -13,6 +14,8 @@ namespace {
 using namespace gdi_engine;
 LRESULT CALLBACK pageTheme(HWND h,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR id,DWORD_PTR){
     if(msg==WM_NCDESTROY){RemoveWindowSubclass(h,pageTheme,id);return DefSubclassProc(h,msg,wp,lp);}
+    if(msg==WM_COMMAND&&LOWORD(wp)==IDC_RESULT&&HIWORD(wp)==BN_CLICKED){try{auto c=GetDlgItem(h,IDC_RESULT);const auto n=GetWindowTextLengthW(c);if(n>0){std::wstring text(static_cast<size_t>(n)+1,L'\0');text.resize(GetWindowTextW(c,text.data(),n+1));uiMessage(h,text.c_str(),L"Resultado de la operación",MB_OK);}}catch(...){}return 0;}
+    if(msg==WM_ERASEBKGND){RECT r{};GetClientRect(h,&r);fill(reinterpret_cast<HDC>(wp),r,theme_for_window(h).background);return 1;}
     if(msg==gdi_engine_theme_changed()){InvalidateRect(h,nullptr,TRUE);return 0;}
     if(msg==WM_CTLCOLORDLG||msg==WM_CTLCOLORSTATIC||msg==WM_CTLCOLOREDIT||msg==WM_CTLCOLORLISTBOX||msg==WM_CTLCOLORBTN){
         const auto t=theme_for_window(h);auto dc=reinterpret_cast<HDC>(wp);auto child=reinterpret_cast<HWND>(lp);
@@ -24,6 +27,7 @@ LRESULT CALLBACK pageTheme(HWND h,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR id,DWORD
 }
 ActionPresentation presentation(int id){
     ActionPresentation a{};a.show_icon=false;a.layout.radius=6;
+    if(id==IDC_RESULT){a.layout.alignment=ActionAlignment::Start;a.layout.padding=6;}
     if(id==IDC_APPLY){a.glyph=Action::Apply;a.role=ActionRole::Primary;}
     if(id==IDC_READ){a.glyph=Action::Refresh;}
     if(id==IDC_RESET_BUTTON||id==IDC_RESET_DPI||id==IDC_RESET_PARAMETERS){a.glyph=Action::Restore;}
@@ -50,12 +54,11 @@ void replaceControl(HWND page,HWND old,const wchar_t* cls){
     DestroyWindow(old);
 }
 }
-void styleEditorPage(HWND page){
+void styleEditorPage(HWND page,bool embedded){
     SetWindowSubclass(page,pageTheme,0xA159,0);
     std::vector<HWND> children;for(auto h=GetWindow(page,GW_CHILD);h;h=GetWindow(h,GW_HWNDNEXT))children.push_back(h);
     for(auto h:children){wchar_t cls[64]{};GetClassNameW(h,cls,64);replaceControl(page,h,cls);}
-    ShowWindow(GetDlgItem(page,IDCANCEL),SW_HIDE);
-    EnableWindow(GetDlgItem(page,IDCANCEL),FALSE);
+    if(embedded){ShowWindow(GetDlgItem(page,IDCANCEL),SW_HIDE);EnableWindow(GetDlgItem(page,IDCANCEL),FALSE);}
 }
 void destroyEditorPage(EditorPage& page){if(page.window&&IsWindow(page.window))DestroyWindow(page.window);page.window=nullptr;page.state.reset();}
 }

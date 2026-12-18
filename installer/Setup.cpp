@@ -1,7 +1,10 @@
+#pragma comment(linker, "\"/manifestdependency:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='amd64' publicKeyToken='6595b64144ccf1df' language='*'\"")
 #include "Version.h"
 #include "Automation.h"
 #include "Text.h"
-#include "NativeUi.h"
+#include "UiDialog.h"
+#include "GDIWindow.hpp"
+#include "GDIAction.hpp"
 #include <commctrl.h>
 #include <windows.h>
 #include <shlobj.h>
@@ -71,21 +74,31 @@ void uninstall(){
         std::wstring cmd=L"\""+exe.wstring()+L"\" --remove-helper "+std::to_wstring(reinterpret_cast<UINT_PTR>(parent));STARTUPINFOW si{};si.cb=sizeof(si);PROCESS_INFORMATION pi{};
         const BOOL ok=CreateProcessW(exe.c_str(),cmd.data(),nullptr,nullptr,TRUE,CREATE_NO_WINDOW,nullptr,nullptr,&si,&pi);CloseHandle(parent);if(!ok){DeleteFileW(exe.c_str());RemoveDirectoryW(helper.c_str());throw std::runtime_error("No se pudo ejecutar desinstalador temporal.");}CloseHandle(pi.hThread);CloseHandle(pi.hProcess);return;
     }
-    removeInstalled();MessageBoxW(nullptr,L"Desinstalación completada.",title,MB_OK|MB_ICONINFORMATION);
+    removeInstalled();aj159apexcontrol::uiMessage(nullptr,L"Desinstalación completada.",title,MB_OK|MB_ICONINFORMATION);
 }
-void report(const std::exception& e){MessageBoxW(nullptr,aj159apexcontrol::widen(e.what()).c_str(),L"AJ159APEXControl - Error",MB_OK|MB_ICONERROR);}
-LRESULT CALLBACK window(HWND w,UINT m,WPARAM wp,LPARAM lp){switch(m){case WM_CREATE:
-    CreateWindowW(L"STATIC",L"AJ159APEXControl v" AJ_VERSION_WIDE L" (x64)\r\nInstalación en Archivos de programa.\r\nBy Abel Ledo",WS_CHILD|WS_VISIBLE,16,15,330,50,w,nullptr,nullptr,nullptr);
-    CreateWindowW(L"BUTTON",L"Instalar / actualizar",WS_CHILD|WS_VISIBLE|WS_TABSTOP,16,75,155,34,w,reinterpret_cast<HMENU>(static_cast<INT_PTR>(Install)),nullptr,nullptr);
-    CreateWindowW(L"BUTTON",L"Desinstalar",WS_CHILD|WS_VISIBLE|WS_TABSTOP,180,75,155,34,w,reinterpret_cast<HMENU>(static_cast<INT_PTR>(Remove)),nullptr,nullptr);return 0;
-case WM_COMMAND:if(HIWORD(wp)==BN_CLICKED){try{if(LOWORD(wp)==Install){install();MessageBoxW(w,(L"Instalación completada.\n\nRuta: "+directory().wstring()+L"\nAccesos directos: escritorio y menú Inicio.\nReloj automático habilitado para la cuenta registrada.").c_str(),title,MB_OK|MB_ICONINFORMATION);DestroyWindow(w);}else if(LOWORD(wp)==Remove&&MessageBoxW(w,L"¿Eliminar la aplicación y su tarea de reloj?",title,MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2)==IDYES){uninstall();DestroyWindow(w);}}catch(const std::exception& e){report(e);}return 0;}break;
-case WM_DESTROY:PostQuitMessage(0);return 0;}return DefWindowProcW(w,m,wp,lp);}
+void report(const std::exception& e,HWND owner=nullptr){aj159apexcontrol::uiMessage(owner,aj159apexcontrol::widen(e.what()).c_str(),L"AJ159APEXControl - Error",MB_OK|MB_ICONERROR);}
+using namespace gdi_engine;
+WindowHeader setupHeader;GdiOwner<HFONT> setupFont;HWND setupText=nullptr;
+void setupLayout(HWND w){RECT r{};GetClientRect(w,&r);const auto dpi=window_dpi(w);auto px=[dpi](int n){return scale(n,dpi);};setupHeader.place(r.right,dpi);const int y=setupHeader.content_top()+px(10),margin=px(12),gap=px(8),width=(r.right-2*margin-gap)/2;place(setupText,margin,y,r.right-2*margin,px(50));place(GetDlgItem(w,Install),margin,y+px(54),width,px(30));place(GetDlgItem(w,Remove),margin+width+gap,y+px(54),width,px(30));}
+LRESULT CALLBACK window(HWND w,UINT m,WPARAM wp,LPARAM lp){LRESULT frame=0;if(window_frame_message(w,m,wp,lp,frame))return frame;switch(m){case WM_CREATE:{
+    set_window_theme(w,false);apply_window_frame(w,false);setupFont.reset(create_font(window_dpi(w)));
+    HeaderButton close{0,L"Cerrar",HeaderCommand::Close};if(!setupHeader.create(w,{title,L"",LoadIconW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(100)),false,&close,1}))return -1;
+    setupText=CreateWindowW(L"STATIC",L"AJ159APEXControl v" AJ_VERSION_WIDE L" (x64)\r\nInstalación en Archivos de programa.\r\nAbel Elias Ledo Amachi",WS_CHILD|WS_VISIBLE,0,0,1,1,w,nullptr,nullptr,nullptr);
+    ActionPresentation a{};a.glyph=Action::Apply;a.role=ActionRole::Primary;auto installButton=create_action_button(w,Install,L"Instalar / actualizar",a);a.glyph=Action::Delete;a.role=ActionRole::Danger;auto removeButton=create_action_button(w,Remove,L"Desinstalar",a);
+    if(!setupText||!installButton||!removeButton)return -1;for(auto h:{setupText,installButton,removeButton})SendMessageW(h,WM_SETFONT,reinterpret_cast<WPARAM>(setupFont.get()),FALSE);setupLayout(w);return 0;}
+case WM_SIZE:if(setupHeader.hwnd())setupLayout(w);return 0;
+case WM_DPICHANGED:{auto* r=reinterpret_cast<RECT*>(lp);SetWindowPos(w,nullptr,r->left,r->top,r->right-r->left,r->bottom-r->top,SWP_NOZORDER|SWP_NOACTIVATE);setupFont.reset(create_font(window_dpi(w)));for(auto h:{setupText,GetDlgItem(w,Install),GetDlgItem(w,Remove)})SendMessageW(h,WM_SETFONT,reinterpret_cast<WPARAM>(setupFont.get()),FALSE);setupLayout(w);return 0;}
+case WM_ERASEBKGND:return 1;
+case WM_PAINT:{PaintScope ps(w);if(ps.dc())fill(ps.dc(),ps.dirty(),theme_for_window(w).background);return 0;}
+case WM_CTLCOLORSTATIC:{auto dc=reinterpret_cast<HDC>(wp);auto t=theme_for_window(w);SetBkColor(dc,t.background);SetTextColor(dc,t.text);SetDCBrushColor(dc,t.background);return reinterpret_cast<LRESULT>(GetStockObject(DC_BRUSH));}
+case WM_COMMAND:if(HIWORD(wp)==BN_CLICKED){try{if(LOWORD(wp)==Install){install();aj159apexcontrol::uiMessage(w,(L"Instalación completada.\n\nRuta: "+directory().wstring()+L"\nAccesos directos: escritorio y menú Inicio.\nReloj automático habilitado para la cuenta registrada.").c_str(),title,MB_OK|MB_ICONINFORMATION);DestroyWindow(w);}else if(LOWORD(wp)==Remove&&aj159apexcontrol::uiMessage(w,L"¿Eliminar la aplicación y su tarea de reloj?",title,MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2)==IDYES){uninstall();DestroyWindow(w);}}catch(const std::exception& e){report(e,w);}return 0;}break;
+case WM_DESTROY:setupHeader.destroy();PostQuitMessage(0);return 0;}return DefWindowProcW(w,m,wp,lp);}
 }
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR args,int show){
     const HRESULT hr=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);if(FAILED(hr))return 1;int code=0;
-    try{const std::wstring arg=args;const std::wstring prefix=L"--remove-helper ";if(arg.rfind(prefix,0)==0){const auto helper=self();const auto folder=helper.parent_path();check(same(helper.filename(),fs::path(setupName))&&same(folder.parent_path(),known(FOLDERID_ProgramFiles))&&folder.filename().wstring().rfind(L"AJ159APEXControl-Uninstall-",0)==0,"Ruta del desinstalador temporal no válida.");HANDLE parent=reinterpret_cast<HANDLE>(static_cast<UINT_PTR>(std::stoull(arg.substr(prefix.size()))));const auto wait=WaitForSingleObject(parent,30000);CloseHandle(parent);check(wait==WAIT_OBJECT_0,"El instalador sigue abierto.");removeInstalled();MessageBoxW(nullptr,L"Desinstalación completada.",title,MB_OK|MB_ICONINFORMATION);if(!MoveFileExW(self().c_str(),nullptr,MOVEFILE_DELAY_UNTIL_REBOOT)||!MoveFileExW(self().parent_path().c_str(),nullptr,MOVEFILE_DELAY_UNTIL_REBOOT)) MessageBoxW(nullptr,(L"No se pudo programar toda la limpieza temporal. Puedes eliminar esta carpeta al cerrar el instalador:\n"+self().parent_path().wstring()).c_str(),title,MB_OK|MB_ICONINFORMATION);}
-        else if(arg==L"--uninstall"){if(MessageBoxW(nullptr,L"¿Eliminar la aplicación y su tarea de reloj?",title,MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2)==IDYES)uninstall();}
-        else if(arg.empty()){INITCOMMONCONTROLSEX controls{sizeof(INITCOMMONCONTROLSEX),ICC_STANDARD_CLASSES};check(InitCommonControlsEx(&controls)!=0,"Inicializar controles de Windows.");WNDCLASSW wc{};wc.hInstance=instance;wc.lpfnWndProc=window;wc.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(100));wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);wc.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_BTNFACE+1);wc.lpszClassName=L"AJ159APEXControlSetup";check(RegisterClassW(&wc)!=0,"Registrar ventana.");HWND w=CreateWindowW(wc.lpszClassName,title,WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU,CW_USEDEFAULT,CW_USEDEFAULT,370,170,nullptr,nullptr,instance,nullptr);check(w!=nullptr,"Crear ventana.");aj159apexcontrol::WindowFonts fonts;fonts.apply(w);aj159apexcontrol::preferRoundedCorners(w);ShowWindow(w,show);MSG msg{};BOOL rc;while((rc=GetMessageW(&msg,nullptr,0,0))>0){if(!IsDialogMessageW(w,&msg)){TranslateMessage(&msg);DispatchMessageW(&msg);}}if(IsWindow(w))DestroyWindow(w);if(rc<0)code=1;}
+    try{const std::wstring arg=args;const std::wstring prefix=L"--remove-helper ";if(arg.rfind(prefix,0)==0){const auto helper=self();const auto folder=helper.parent_path();check(same(helper.filename(),fs::path(setupName))&&same(folder.parent_path(),known(FOLDERID_ProgramFiles))&&folder.filename().wstring().rfind(L"AJ159APEXControl-Uninstall-",0)==0,"Ruta del desinstalador temporal no válida.");HANDLE parent=reinterpret_cast<HANDLE>(static_cast<UINT_PTR>(std::stoull(arg.substr(prefix.size()))));const auto wait=WaitForSingleObject(parent,30000);CloseHandle(parent);check(wait==WAIT_OBJECT_0,"El instalador sigue abierto.");removeInstalled();aj159apexcontrol::uiMessage(nullptr,L"Desinstalación completada.",title,MB_OK|MB_ICONINFORMATION);if(!MoveFileExW(self().c_str(),nullptr,MOVEFILE_DELAY_UNTIL_REBOOT)||!MoveFileExW(self().parent_path().c_str(),nullptr,MOVEFILE_DELAY_UNTIL_REBOOT)) aj159apexcontrol::uiMessage(nullptr,(L"No se pudo programar toda la limpieza temporal. Puedes eliminar esta carpeta al cerrar el instalador:\n"+self().parent_path().wstring()).c_str(),title,MB_OK|MB_ICONINFORMATION);}
+        else if(arg==L"--uninstall"){if(aj159apexcontrol::uiMessage(nullptr,L"¿Eliminar la aplicación y su tarea de reloj?",title,MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2)==IDYES)uninstall();}
+        else if(arg.empty()){INITCOMMONCONTROLSEX controls{sizeof(INITCOMMONCONTROLSEX),ICC_STANDARD_CLASSES};check(InitCommonControlsEx(&controls)!=0,"Inicializar controles de Windows.");WNDCLASSW wc{};wc.hInstance=instance;wc.lpfnWndProc=window;wc.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(100));wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);wc.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_BTNFACE+1);wc.lpszClassName=L"AJ159APEXControlSetup";check(RegisterClassW(&wc)!=0,"Registrar ventana.");HWND w=CreateWindowW(wc.lpszClassName,title,WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_CLIPCHILDREN,CW_USEDEFAULT,CW_USEDEFAULT,scale(370,GetDpiForSystem()),scale(170,GetDpiForSystem()),nullptr,nullptr,instance,nullptr);check(w!=nullptr,"Crear ventana.");ShowWindow(w,show);MSG msg{};BOOL rc;while((rc=GetMessageW(&msg,nullptr,0,0))>0){update_focus_input(msg);if(!IsDialogMessageW(w,&msg)){TranslateMessage(&msg);DispatchMessageW(&msg);}}if(IsWindow(w))DestroyWindow(w);if(rc<0)code=1;}
         else throw std::runtime_error("Argumento desconocido.");
     }catch(const std::exception& e){report(e);code=1;}CoUninitialize();return code;
 }

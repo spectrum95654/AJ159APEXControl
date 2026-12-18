@@ -1,3 +1,4 @@
+#pragma comment(linker, "\"/manifestdependency:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='amd64' publicKeyToken='6595b64144ccf1df' language='*'\"")
 #include "Version.h"
 #include "Text.h"
 #include "App.h"
@@ -6,7 +7,7 @@
 #include "ExtraUi.h"
 #include "Resource.h"
 #include "DeviceManager.h"
-#include "NativeUi.h"
+#include "UiDialog.h"
 #include "EditorPage.h"
 #include "GDIWindow.hpp"
 #include "GDITheme.hpp"
@@ -14,6 +15,7 @@
 #include "GDIDropdown.hpp"
 #include "GDIScrollBar.hpp"
 #include "GDIList.hpp"
+#include "GDIGrid.hpp"
 #include "GDIDialog.hpp"
 #include <filesystem>
 #include <windows.h>
@@ -23,6 +25,7 @@
 #include <commdlg.h>
 #include <commctrl.h>
 #include <map>
+#include <vector>
 #include <array>
 #include <sstream>
 #include <iomanip>
@@ -45,6 +48,7 @@ WindowHeader header;
 ScrollBar pageScroll;
 std::array<EditorPage,5> pages{};
 HWND viewport=nullptr,profileBox=nullptr,pageHint=nullptr,statusLine=nullptr;
+std::wstring diagnosticText;std::vector<std::wstring> diagnosticRows;
 HFONT uiFont=nullptr;
 bool dark=false,baseAvailable=false,refreshing=false,created=false;
 int currentPage=0,lastModeSelection=0;
@@ -145,11 +149,13 @@ std::wstring diff(const Captures& a,const Captures& b){
 }
 void saveOutput(HWND w){
     wchar_t path[MAX_PATH]=L"AJ159APEXControl-diagnostico.txt";OPENFILENAMEW of{};of.lStructSize=sizeof(of);of.hwndOwner=w;of.lpstrFilter=L"Texto (*.txt)\0*.txt\0\0";of.lpstrFile=path;of.nMaxFile=MAX_PATH;of.lpstrDefExt=L"txt";of.Flags=OFN_OVERWRITEPROMPT|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR;
-    if(!GetSaveFileNameW(&of))return;const int n=GetWindowTextLengthW(output);std::wstring t(static_cast<std::size_t>(n)+1,L'\0');GetWindowTextW(output,t.data(),n+1);t.resize(n);const auto utf8=aj159apexcontrol::utf8(t);
-    HANDLE h=CreateFileW(path,GENERIC_WRITE,0,nullptr,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);DWORD written=0;bool ok=false;if(h!=INVALID_HANDLE_VALUE){ok=WriteFile(h,utf8.data(),static_cast<DWORD>(utf8.size()),&written,nullptr)&&written==utf8.size();CloseHandle(h);}MessageBoxW(w,ok?L"Diagnóstico guardado.":L"No se pudo guardar el diagnóstico.",L"AJ159APEXControl",MB_OK|(ok?MB_ICONINFORMATION:MB_ICONERROR));
+    if(!GetSaveFileNameW(&of))return;const auto utf8=aj159apexcontrol::utf8(diagnosticText);
+    HANDLE h=CreateFileW(path,GENERIC_WRITE,0,nullptr,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);DWORD written=0;bool ok=false;if(h!=INVALID_HANDLE_VALUE){ok=WriteFile(h,utf8.data(),static_cast<DWORD>(utf8.size()),&written,nullptr)&&written==utf8.size();CloseHandle(h);}aj159apexcontrol::uiMessage(w,ok?L"Diagnóstico guardado.":L"No se pudo guardar el diagnóstico.",L"AJ159APEXControl",MB_OK|(ok?MB_ICONINFORMATION:MB_ICONERROR));
 }
 
-void show(const std::wstring& s){SetWindowTextW(output,s.c_str());if(statusLine){const auto line=s.substr(0,s.find_first_of(L"\r\n"));SetWindowTextW(statusLine,line.c_str());}}
+void diagnosticCell(void*,int row,int,wchar_t* b,int cap) noexcept {if(cap<1)return;b[0]=0;if(row>=0&&static_cast<size_t>(row)<diagnosticRows.size())lstrcpynW(b,diagnosticRows[row].c_str(),cap);}
+void show(const std::wstring& s){diagnosticText=s;diagnosticRows.clear();std::wistringstream stream(s);std::wstring line;while(std::getline(stream,line)){if(!line.empty()&&line.back()==L'\r')line.pop_back();if(line.empty())diagnosticRows.emplace_back();else for(size_t i=0;i<line.size();i+=100)diagnosticRows.push_back(line.substr(i,100));}if(output){grid_set_rows(output,static_cast<int>(diagnosticRows.size()));grid_select(output,-1);grid_scroll_to(output,0);InvalidateRect(output,nullptr,FALSE);}if(statusLine){const auto first=s.substr(0,s.find_first_of(L"\r\n"));SetWindowTextW(statusLine,first.c_str());}}
+
 void write(const std::wstring& s){HANDLE h=GetStdHandle(STD_OUTPUT_HANDLE);if(!h||h==INVALID_HANDLE_VALUE){if(!AttachConsole(ATTACH_PARENT_PROCESS))return;h=GetStdHandle(STD_OUTPUT_HANDLE);}if(!h||h==INVALID_HANDLE_VALUE)return;std::wstring line=s+L"\r\n";DWORD mode=0,n=0;if(GetConsoleMode(h,&mode)){WriteConsoleW(h,line.data(),static_cast<DWORD>(line.size()),&n,nullptr);return;}const auto b=aj159apexcontrol::utf8(line);if(!b.empty())WriteFile(h,b.data(),static_cast<DWORD>(b.size()),&n,nullptr);}
 HWND control(HWND parent,LPCWSTR type,LPCWSTR text,DWORD style,int x,int y,int w,int h,int id=0,DWORD ex=0){
     HWND c=nullptr;
@@ -293,7 +299,7 @@ LRESULT CALLBACK wnd(HWND w,UINT m,WPARAM wp,LPARAM lp){
     combo=control(w,L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_TABSTOP,0,0,1,1,Rate);control(w,L"BUTTON",L"Aplicar frecuencia",WS_TABSTOP,0,0,1,1,Apply);
     clockStatus=control(w,L"STATIC",L"Reloj: pendiente",SS_ENDELLIPSIS|SS_CENTERIMAGE,0,0,1,1);
     for(const auto& b:std::array<std::pair<int,const wchar_t*>,16>{{{Sync,L"Sincronizar ahora"},{TftInfo,L"Información TFT"},{Enable,L"Activar reloj automático"},{Disable,L"Desactivar reloj automático"},{CountdownEditor,L"Cuenta regresiva"},{FactoryReset,L"Restaurar fábrica"},{List,L"Interfaces HID"},{Inspect,L"Estado y D3"},{D3,L"Leer D3"},{Dpi,L"DPI (D4)"},{Buttons,L"Botones (D0)"},{Profile,L"Perfil activo"},{All,L"Diagnóstico completo"},{Compare,L"Comparar anterior"},{Save,L"Guardar TXT"},{DeviceInfo,L"Información del equipo"}}})control(w,L"BUTTON",b.second,WS_TABSTOP,0,0,1,1,b.first);
-    output=control(w,L"EDIT",L"Listo. No se modifica firmware.",ES_MULTILINE|ES_READONLY|ES_AUTOVSCROLL|WS_VSCROLL|WS_TABSTOP,0,0,1,1,Output,WS_EX_CLIENTEDGE);SendMessageW(output,EM_SETLIMITTEXT,1024*1024,0);
+    const GridColumn diagnosticColumn[]={{L"Diagnóstico (Ctrl+A / Ctrl+C)",700}};output=create_grid(w,Output,diagnosticColumn,1,0,diagnosticCell,nullptr);if(output){GridStyle gs{};gs.row_height=20;gs.header_height=22;gs.stretch_last=true;grid_set_style(output,gs);if(uiFont)SendMessageW(output,WM_SETFONT,reinterpret_cast<WPARAM>(uiFont),FALSE);grid_set_multiple(output,true);show(L"Listo. No se modifica firmware.");}
     if(!combo||!modeBox||!profileBox||!output||!connection||!batteryLabel||!dpiLabel||!lodLabel||!pageHint||!statusLine||!clockStatus)return -1;
     created=true;updatePage(w);
     DEV_BROADCAST_DEVICEINTERFACE_W filter{};filter.dbcc_size=sizeof(filter);filter.dbcc_devicetype=DBT_DEVTYP_DEVICEINTERFACE;HidD_GetHidGuid(&filter.dbcc_classguid);
@@ -314,6 +320,7 @@ case Startup:{
     refreshDevices(w,true);return 0;}
 case WM_DEVICECHANGE:if(wp==DBT_DEVICEARRIVAL||wp==DBT_DEVICEREMOVECOMPLETE||wp==DBT_DEVNODES_CHANGED)PostMessageW(w,Refresh,0,0);break;
 case WM_ACTIVATE:break;
+case aj159apexcontrol::PageLayoutChanged:layout(w);return 0;
 case aj159apexcontrol::PageChanged:case Refresh:{MSG pending{};while(PeekMessageW(&pending,w,Refresh,Refresh,PM_REMOVE)){}if(IsWindowEnabled(w))refreshDevices(w,true);return 0;}
 case WM_COMMAND:
     if(LOWORD(wp)==ModeBox&&HIWORD(wp)==CBN_SELCHANGE){if(tftBusy()){SendMessageW(modeBox,CB_SETCURSEL,lastModeSelection,0);return 0;}lastModeSelection=static_cast<int>(SendMessageW(modeBox,CB_GETCURSEL,0,0));refreshDevices(w,true);return 0;}
@@ -328,7 +335,7 @@ case WM_COMMAND:
     if(id==ThemeButton){if(set_window_theme(w,!dark)&&!settingsPath.empty())WritePrivateProfileStringW(L"UI",L"Dark",dark?L"1":L"0",settingsPath.c_str());return 0;}
     if(id>=NavBase&&id<NavBase+6){if(tftBusy()){show(L"Operación TFT en curso; espera antes de cambiar de apartado.");return 0;}currentPage=id-NavBase;pageScroll.set_position(0);updatePage(w);return 0;}
     if(id==Credits){
-        MessageBoxW(w,L"AJ159APEXControl v" AJ_VERSION_WIDE L" (x64)\n\n"
+        aj159apexcontrol::uiMessage(w,L"AJ159APEXControl v" AJ_VERSION_WIDE L" (x64)\n\n"
                      L"Abel Elias Ledo Amachi\n"
                      L"Spectrum Engineer Technologies\n"
                      L"a.ledo.amachi@gmail.com\n\n"
@@ -338,9 +345,14 @@ case WM_COMMAND:
         return 0;
     }
     if(tftBusy()){show(L"Operación TFT en curso.");return 0;}
-    if(id==RefreshButton){refreshDevices(w,true);return 0;}
+    if(id==RefreshButton){
+        // The common refresh also reloads assignments when Buttons is active.
+        // Recreate only that page, so initialization reads D0 exactly once.
+        if(currentPage==0)aj159apexcontrol::destroyEditorPage(pages[0]);
+        refreshDevices(w,true);return 0;
+    }
 
-    if(id==TftInfo){try{const auto info=aj159apexcontrol::execute(L"--tft-info");show(info);MessageBoxW(w,info.c_str(),L"Información TFT (experimental)",MB_OK|MB_ICONINFORMATION);}catch(const std::exception& e){const auto msg=L"ERROR: "+widen(e.what());show(msg);MessageBoxW(w,msg.c_str(),L"Información TFT",MB_OK|MB_ICONWARNING);}return 0;}
+    if(id==TftInfo){try{const auto info=aj159apexcontrol::execute(L"--tft-info");show(info);aj159apexcontrol::uiMessage(w,info.c_str(),L"Información TFT (experimental)",MB_OK|MB_ICONINFORMATION);}catch(const std::exception& e){const auto msg=L"ERROR: "+widen(e.what());show(msg);aj159apexcontrol::uiMessage(w,msg.c_str(),L"Información TFT",MB_OK|MB_ICONWARNING);}return 0;}
     if(id!=List&&id!=Save&&id!=Compare&&id!=Enable&&id!=Disable&&id!=Sync){
         const bool unchanged=refreshDevices(w);
         if(!active||!IsWindowEnabled(GetDlgItem(w,id))){show(L"Transporte no disponible. Mueve el mouse y reintenta.");return 0;}
@@ -356,8 +368,8 @@ case WM_COMMAND:
         const auto mode=selectedMode();
         const wchar_t* transport=aj159apexcontrol::modeName(mode);
         const std::wstring prompt=std::wstring(L"Transporte: ")+transport+L"\n\nSe perderán los ajustes personalizados del mouse y de sus ocho perfiles. En nuestras pruebas anteriores se conservaron los datos de la pantalla de la base.\n\n¿Restaurar configuración de fábrica?";
-        if(MessageBoxW(w,prompt.c_str(),L"Confirmar restauración de fábrica",MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)!=IDYES)return 0;
-        const bool auditMacros=mode!=aj159apexcontrol::Mode::Bluetooth&&MessageBoxW(w,L"¿Comparar los 20 slots de macros antes y después del reset? Requiere muchas lecturas HID y puede tardar varios minutos. Si falla la lectura previa no se ejecuta el reset.",L"Auditoría de macros",MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)==IDYES;
+        if(aj159apexcontrol::uiMessage(w,prompt.c_str(),L"Confirmar restauración de fábrica",MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)!=IDYES)return 0;
+        const bool auditMacros=mode!=aj159apexcontrol::Mode::Bluetooth&&aj159apexcontrol::uiMessage(w,L"¿Comparar los 20 slots de macros antes y después del reset? Requiere muchas lecturas HID y puede tardar varios minutos. Si falla la lectura previa no se ejecuta el reset.",L"Auditoría de macros",MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)==IDYES;
         SendMessageW(combo,CB_SETCURSEL,static_cast<WPARAM>(-1),0);
         invalidateMousePages();previous.clear();lastDiff=L"Capturas anteriores descartadas tras solicitar la restauración.";
         show(L"Restaurando y verificando los ocho perfiles. No desconectes el mouse.");UpdateWindow(output);
@@ -373,14 +385,15 @@ case WM_COMMAND:
     case D3:perform(L"--get-d3");return 0;case Dpi:perform(L"--get-dpi");return 0;case Buttons:perform(L"--get-buttons");return 0;case Profile:perform(L"--get-profile");return 0;case All:perform(L"--diagnostic-all");return 0;case Save:saveOutput(w);return 0;case Compare:show(lastDiff);return 0;
     case Disable:perform(L"--disable-clock-task");return 0;}break;
 case WM_DESTROY:created=false;for(auto& p:pages)aj159apexcontrol::destroyEditorPage(p);pageScroll.destroy();header.destroy();if(notifications)UnregisterDeviceNotification(notifications);PostQuitMessage(0);return 0;}return DefWindowProcW(w,m,wp,lp);}
+bool editorGridChild(HWND h){for(auto p=h;p&&p!=viewport;p=GetParent(p)){const int id=GetDlgCtrlID(p);if(id==IDC_BUTTON_MATRIX||id==IDC_MACRO_LIST)return true;}return false;}
 int gui(HINSTANCE instance,int showCmd){
-    INITCOMMONCONTROLSEX controls{sizeof(INITCOMMONCONTROLSEX),ICC_BAR_CLASSES|ICC_STANDARD_CLASSES|ICC_HOTKEY_CLASS};if(!InitCommonControlsEx(&controls))return 1;
+    INITCOMMONCONTROLSEX controls{sizeof(INITCOMMONCONTROLSEX),ICC_BAR_CLASSES|ICC_STANDARD_CLASSES};if(!InitCommonControlsEx(&controls))return 1;
     WNDCLASSEXW wc{};wc.cbSize=sizeof(wc);wc.lpfnWndProc=wnd;wc.hInstance=instance;wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);wc.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(IDI_APP_ICON));wc.hIconSm=wc.hIcon;wc.lpszClassName=L"AJ159APEXControlWindow";if(!RegisterClassExW(&wc))return 1;
     DWORD style=WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN;const auto dpi=GetDpiForSystem();HWND w=CreateWindowW(wc.lpszClassName,L"AJ159APEXControl - AJ159 APEX",style,CW_USEDEFAULT,CW_USEDEFAULT,scale(CompactWidth,dpi),scale(ClientHeight,dpi),nullptr,nullptr,instance,nullptr);if(!w){if(uiFont){DeleteObject(uiFont);uiFont=nullptr;}return 1;}
     ShowWindow(w,showCmd);MSG msg{};BOOL rc;
     while((rc=GetMessageW(&msg,nullptr,0,0))>0){
         update_focus_input(msg);
-        if(msg.message==WM_MOUSEWHEEL&&currentPage<5&&pageScroll.visible()&&viewport&&(msg.hwnd==viewport||IsChild(viewport,msg.hwnd))){wchar_t cls[64]{};GetClassNameW(msg.hwnd,cls,64);if(!is_rounded_dropdown(msg.hwnd)&&lstrcmpiW(cls,L"Edit")!=0&&lstrcmpiW(cls,L"ListBox")!=0&&lstrcmpiW(cls,TRACKBAR_CLASSW)!=0&&pageScroll.wheel(GET_WHEEL_DELTA_WPARAM(msg.wParam))){positionPage();continue;}}
+        if(msg.message==WM_MOUSEWHEEL&&currentPage<5&&pageScroll.visible()&&viewport&&(msg.hwnd==viewport||IsChild(viewport,msg.hwnd))){wchar_t cls[64]{};GetClassNameW(msg.hwnd,cls,64);if(!is_rounded_dropdown(msg.hwnd)&&lstrcmpiW(cls,L"Edit")!=0&&!editorGridChild(msg.hwnd)&&lstrcmpiW(cls,TRACKBAR_CLASSW)!=0&&pageScroll.wheel(GET_WHEEL_DELTA_WPARAM(msg.wParam))){positionPage();continue;}}
         const auto beforeFocus=GetFocus();
         if(!IsDialogMessageW(w,&msg)){TranslateMessage(&msg);DispatchMessageW(&msg);}
         if(GetFocus()!=beforeFocus&&currentPage<5&&pageScroll.visible()&&pages[currentPage].window){auto focused=GetFocus();if(focused&&IsChild(pages[currentPage].window,focused)){RECT fr{},vr{};GetWindowRect(focused,&fr);GetWindowRect(viewport,&vr);const int old=pageScroll.position();int next=old;if(fr.top<vr.top)next+=fr.top-vr.top;else if(fr.bottom>vr.bottom)next+=fr.bottom-vr.bottom;if(pageScroll.set_position(next)!=old)positionPage();}}
