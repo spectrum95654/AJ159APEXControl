@@ -7,7 +7,10 @@ using TftRgb=std::array<std::uint8_t,TftWidth*TftHeight*3>;
 struct TftImagePackets { Block prepare{}; std::vector<Block> data; };
 // Input RGB888 in row-major order; official wire data is column-major RGB565 BE.
 // layerIndex: zero-based 0..4, full screen, single frame. No device IO.
-inline constexpr unsigned TftMaxFrames=20; // conservative local cap
+// APEX descriptor: 7 MiB, 4 KiB sectors, five reserved static layers.
+inline constexpr unsigned TftSector=4096,TftFrameStorage=TftSector*(TftWidth*TftHeight*2/TftSector+1);
+inline constexpr unsigned TftMaxFrames=(7*1024*1024-TftSector)/TftFrameStorage-5;
+static_assert(TftMaxFrames==194,"APEX GIF frame limit");
 TftImagePackets buildTftFramePackets(const TftRgb& rgb,unsigned frame,unsigned count,unsigned delay);
 TftImagePackets buildTftImagePackets(const TftRgb& rgb,unsigned layerIndex);
 // Experimental direct base transfer; no mouse routing or firmware operations.

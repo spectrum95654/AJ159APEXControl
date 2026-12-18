@@ -1,4 +1,21 @@
+## v0.1.22 (experimental)
+
+- Completa D3 doble clic y botón como rueda; nueve acciones oficiales.
+- Corrige validación de frecuencia en BLE sin cambiar encapsulado.
+- Añade matriz de asignaciones, selector HID, captura de atajos y rapid-fire editable.
+- Límite GIF 194, edición de fotogramas, transformaciones y archivos locales.
+- Edición visual básica de macros y archivos locales.
+- Importación/exportación de parámetros D3 con revisión antes de escritura.
+- Pendientes: MSVC, hardware, GDIEngine y funciones avanzadas (ver auditoría).
+
 # Historial de cambios
+
+## 0.1.21
+
+- Muestra los siete controles físicos del APEX; clic izquierdo protegido y seis reasignables.
+- Rueda arriba/abajo: slots HID 14/15, restauración de acciones originales F5 01/F5 FF.
+- Confirmación experimental para escribir la rueda; mantiene lectura doble, perfil y verificación completa D0.
+- Pruebas simuladas USB/2.4 GHz/BLE, sin validación física.
 
 ## 0.1.20 (experimental)
 

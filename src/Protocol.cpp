@@ -73,7 +73,7 @@ Block buildDpiWrite(const Block& current,unsigned profile,unsigned level,unsigne
     return buildLevelWriteXY(current,profile,level,dpi,dpi,rgb,false);
 }
 Block buildButtonWrite(unsigned profile,unsigned slot,const std::array<std::uint8_t,4>& action){
-    if(profile>7||slot<1||slot>4||!validButtonAction(action))throw std::runtime_error("Botón o asignación no autorizados.");
+    if(profile>7||!writableButtonSlot(slot)||!validButtonAction(action))throw std::runtime_error("Botón o asignación no autorizados.");
     Block b{};b[0]=0x50;b[1]=static_cast<std::uint8_t>(profile);b[2]=static_cast<std::uint8_t>(slot);std::copy(action.begin(),action.end(),b.begin()+8);
     checksum(b);
     return b;
@@ -82,6 +82,7 @@ unsigned settingValue(const Block& b,Setting setting){
     if(b[0]!=0xD3||b[8]>7)throw std::runtime_error("D3 inválido.");
     switch(setting){
     case Setting::Debounce:return b[10];case Setting::Profile:return b[8];
+    case Setting::DoubleClick:return b[14];case Setting::ButtonToWheel:return b[16];
     case Setting::Scroll:return b[15];case Setting::Ripple:return (b[12]&4)!=0;
     case Setting::Lod:return b[0x34];case Setting::Straight:return b[0x35];
     case Setting::SleepBluetooth:return readLe16(b,0x28);case Setting::SleepReceiver:return readLe16(b,0x2C);
@@ -92,6 +93,9 @@ Block buildSettingWrite(const Block& current,Setting setting,unsigned value){
     switch(setting){
     case Setting::Debounce:return buildD3Write(current,10,value);
     case Setting::Profile:return buildD3Write(current,8,value);
+    case Setting::DoubleClick:case Setting::ButtonToWheel:
+        if(value<1||value>255)throw std::runtime_error("Parámetro: 1-255.");
+        b[setting==Setting::DoubleClick?14:16]=static_cast<std::uint8_t>(value);break;
     case Setting::Scroll:if(value<1||value>255)throw std::runtime_error("Scroll: 1-255 ms.");b[15]=static_cast<std::uint8_t>(value);break;
     case Setting::Ripple:if(value>1)throw std::runtime_error("Ripple: 0 o 1.");b[12]=static_cast<std::uint8_t>((b[12]&~4u)|(value?4u:0u));break;
     case Setting::Lod:if(value>2)throw std::runtime_error("LOD: 0, 1 o 2.");b[0x34]=static_cast<std::uint8_t>(value);break;
@@ -161,13 +165,16 @@ bool dataEqual(const Block& a,const Block& b){return std::equal(a.begin()+8,a.en
 bool dpiEqual(const Block& a,const Block& b){return std::equal(a.begin()+1,a.begin()+7,b.begin()+1)&&dataEqual(a,b);}
 }
 bool validButtonAction(const ButtonAction& a) noexcept {
+    if(a==ButtonAction{0,0,0xE3,0x2D}||a==ButtonAction{0,0,0xE3,0x2E})return true;
     if(a[0]==0){bool ended=false;for(unsigned i=1;i<4;++i){if(!a[i]){ended=true;continue;}if(ended||!supportedKey(a[i]))return false;for(unsigned j=1;j<i;++j)if(a[j]==a[i])return false;}return true;}
-    if(a[0]==1)return a[1]==0&&a[3]==0&&a[2]>=0xF0&&a[2]<=0xF4;
+    if(a[0]==1)return a[1]==0&&((a[3]==0&&a[2]>=0xF0&&a[2]<=0xF4)||(a[2]==0xF5&&(a[3]==1||a[3]==255)));
     if(a[0]==3&&a[1]==0){
         const auto usage=unsigned(a[2])|(unsigned(a[3])<<8);
-        for(unsigned v:{0xB5u,0xB6u,0xB7u,0xCDu,0xE2u,0xE9u,0xEAu,0x183u,0x18Au,0x192u,0x194u,0x221u,0x223u,0x224u,0x227u})if(usage==v)return true;
+        for(unsigned v:{0xB5u,0xB6u,0xB7u,0xCDu,0xE2u,0xE9u,0xEAu,0x6Fu,0x70u,0x183u,0x18Au,0x192u,0x194u,0x221u,0x223u,0x224u,0x227u})if(usage==v)return true;
         return false;
     }
+    if(a[0]==6)return a==ButtonAction{6,0x80,0,0};
+    if(a[0]==8)return a[1]==0&&a[2]>=1&&a[2]<=3&&a[3]==0;
     if(a[0]==0x0A)return a[1]==24&&a[2]==0&&a[3]==0;
     if(a[0]==9)return a[1]<=2&&a[2]<20&&a[3]==0;
     if(a[0]==0x14)return a[1]==0&&a[3]==0&&a[2]<=2;
@@ -227,8 +234,9 @@ bool Protocol::commitSetting(const Block& before,Setting setting,unsigned value)
 }
 bool Protocol::commitConfig(const Block& before,const Block& command,Block* verified){
     if(dataEqual(command,before)){if(verified)*verified=before;return false;}
-    const int rate=decode(before);
-    if(io.mode()==Mode::Cable&&rate>1000)
+    // BLE has no configurable polling rate; preserve byte 09 even if unknown.
+    if(io.mode()==Mode::Receiver)decode(before);
+    if(io.mode()==Mode::Cable&&decode(before)>1000)
         throw std::runtime_error("D3 contiene una frecuencia superior al límite USB; ajústala primero.");
     writeBlock(command);
     const auto after=readBlock();

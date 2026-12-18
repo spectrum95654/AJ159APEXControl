@@ -68,6 +68,7 @@ int main(){try{
     {Mock m;m.connection=Mode::Cable;m.replies.push_back(pack(Block{0xD3,0,0,0,0,0,0,0x2C}));Protocol pr(m);rejects([&]{pr.readBlock();});}
     {Mock m;m.connection=Mode::Cable;const Block answer{0x80,2,3};m.replies.push_back(pack(answer));Protocol pr(m);require(pr.firmware()==answer&&m.sent.size()==1&&m.sent[0]==pack(Block{0x80,0,0,0,0,0,0,0x7F}),"USB firmware exact query");m.replies.push_back(m.sent[0]);rejects([&]{pr.firmware();});}
     {Mock m;m.connection=Mode::Bluetooth;const Block answer{0x77,80,2,3};m.replies.push_back(pack(answer));Protocol pr(m);require(pr.firmware()==answer&&m.sent.size()==1&&m.sent[0]==pack(Block{0x77}),"BLE firmware uses existing battery query");}
+    {Mock m;m.connection=Mode::Bluetooth;Block before{0xD3,0,0,0,0,0,0,0x2C,0,0,6};auto after=before;after[10]=5;m.replies.push_back(pack(before));m.replies.push_back(pack(after));Protocol p(m);require(p.setDebounce(5)&&m.sent[1][10]==0,"BLE D3 preserves unknown polling rate");}
     Block original{};for(std::size_t i=0;i<original.size();++i)original[i]=static_cast<std::uint8_t>(i);original[0]=0xD3;original[8]=0;original[9]=1;
     require(decode(original)==1000,"decode 1000");
     for(std::size_t i=0;i<Rates.size();++i){auto b=buildWrite(original,Rates[i]);require(b[0]==0x53&&b[9]==Codes[i],"command/rate");unsigned sum=0;for(std::size_t j=0;j<8;++j)sum+=b[j];require((sum&255)==255,"checksum");for(std::size_t j=0;j<64;++j)if(j!=0&&j!=7&&j!=9)require(b[j]==original[j],"preservation");b[0]=0xD3;require(decode(b)==Rates[i],"round trip");}
@@ -86,7 +87,9 @@ int main(){try{
         require(tft.data[4][8+32]==0xFF&&tft.data[4][8+33]==0xFF,"TFT next column");
         require(tft.data.back()[4]==0x49&&tft.data.back()[5]==2&&tft.data.back()[6]==8,"TFT final chunk index and length");
         for(auto& chunk:tft.data){unsigned sum=0;for(unsigned i=0;i<8;++i)sum+=chunk[i];require((sum&255)==255,"TFT checksum");}
-        rejects([&]{buildTftImagePackets(pixels,5);});}
+        rejects([&]{buildTftImagePackets(pixels,5);});
+        require(buildTftFramePackets(pixels,193,194,50).prepare[2]==194,"APEX maximum GIF frames");
+        rejects([&]{buildTftFramePackets(pixels,194,195,50);});}
     {TftRgb image{};std::vector<TftRgb> frames{image,image};Mock m;m.replies.push_back(pack(Block{0xA5,0}));m.replies.push_back(pack(Block{0xA5,1}));uploadTft(m,frames,0,50);
         require(m.sent.size()==2+2*586,"TFT GIF one preparation (busy retry), two frames");require(m.sent[2][1]==0x25&&m.sent[2][2]==0&&m.sent[2][3]==2&&m.sent[2][4]==50,"GIF first frame header");require(m.sent[588][2]==1,"GIF second frame index");
         Mock invalid;invalid.replies.push_back(pack(Block{0xF7,1}));rejects([&]{uploadTft(invalid,frames,0,50);});require(invalid.sent.size()==1,"TFT invalid ack stops before data");
@@ -99,6 +102,8 @@ int main(){try{
         Mock ble;ble.connection=Mode::Bluetooth;Protocol p(ble);rejects([&]{p.readMacro(0);});rejects([&]{p.setCountdown(30);});require(ble.sent.empty(),"No experimental macro/countdown BLE I/O");
         Mock cable;cable.connection=Mode::Cable;Protocol q(cable);const auto reply=[&](const MacroBytes& bytes){for(unsigned i=0;i<4;++i){Block b{};std::copy_n(bytes.begin()+i*64,64,b.begin());cable.replies.push_back(pack(b));}};
         MacroBytes old{};reply(old);reply(old);reply(raw);reply(raw);require(q.applyMacro(0,old,raw),"Macro write and readback simulated");require(cable.sent.size()==17&&cable.sent[8][1]==0x16,"Macro write after two snapshots");
+        for(const ButtonAction a:{ButtonAction{3,0,0x83,1},ButtonAction{3,0,0x6F,0},ButtonAction{3,0,0x70,0},ButtonAction{0,0,0xE3,0x2D},ButtonAction{0,0,0xE3,0x2E},ButtonAction{6,0x80,0,0},ButtonAction{8,0,1,0},ButtonAction{8,0,2,0},ButtonAction{8,0,3,0}})require(validButtonAction(a),"additional official action");
+        require(!validButtonAction({8,0,4,0})&&!validButtonAction({6,0x81,0,0}),"reject adjacent unknown actions");
         require(validButtonAction({9,2,19,0})&&!validButtonAction({9,0,20,0})&&validButtonAction({10,24,0,0})&&validButtonAction({3,0,0x92,1}),"New official button actions");}
 
     Mock a; a.read(original);Protocol p(a);require(!p.setRate(1000),"no write on same rate");require(a.sent.size()==6&&a.sent[0][1]==0xF7&&a.sent[1][1]==0xF6&&a.sent[1][2]==5&&a.sent[2][1]==0xFE&&a.sent[2][2]==0x40&&a.sent[3][1]==0xD3&&a.sent[3][8]==0x2C&&a.sent[4][1]==0xF7&&a.sent[5][1]==0xFC,"read sequence");
@@ -164,6 +169,8 @@ int main(){try{
     checkSetting(Setting::Debounce,8,10);checkSetting(Setting::Profile,7,8);checkSetting(Setting::Scroll,255,15);
     auto ripple=checkSetting(Setting::Ripple,1,12);require(ripple[12]==0xA5,"Ripple bit mask");
     ripple[0]=0xD3;require(buildSettingWrite(ripple,Setting::Ripple,0)[12]==0xA1,"Ripple clears only its bit");
+    checkSetting(Setting::DoubleClick,255,14);checkSetting(Setting::ButtonToWheel,1,16);
+    rejects([&]{buildSettingWrite(settings,Setting::DoubleClick,0);});rejects([&]{buildSettingWrite(settings,Setting::ButtonToWheel,256);});
     checkSetting(Setting::Lod,2,0x34);checkSetting(Setting::Straight,1,0x35);checkSetting(Setting::SleepBluetooth,120,0x28,2);checkSetting(Setting::SleepReceiver,60,0x2C,2);
     rejects([&]{buildSettingWrite(settings,Setting::Scroll,0);});rejects([&]{buildSettingWrite(settings,Setting::Ripple,2);});rejects([&]{buildSettingWrite(settings,Setting::Lod,3);});rejects([&]{buildSettingWrite(settings,Setting::SleepReceiver,3601);});
     checkSetting(Setting::SleepReceiver,120,0x2C,2);checkSetting(Setting::SleepBluetooth,3600,0x28,2);checkSetting(Setting::SleepReceiver,3600,0x2C,2);
@@ -255,7 +262,28 @@ int main(){try{
     require(validButtonAction({0,0xE0,0xE1,0x29})&&validButtonAction({0x0B,4,255,255})&&validButtonAction({0,0,0,0}),"known button formats");
     require(!validButtonAction({0,4,0,5})&&!validButtonAction({0,4,4,0})&&!validButtonAction({0x0B,4,0,5})&&!validButtonAction({0xFF,0,0,0}),"reject unknown button formats");
     for(unsigned slot=1;slot<=4;++slot){auto c=buildButtonWrite(7,slot,{3,0,0xE9,0});require(c[1]==7&&c[2]==slot&&c[10]==0xE9,"button address");}
-    rejects([&]{buildButtonWrite(7,5,{0,0,0,0});});rejects([&]{buildButtonWrite(7,14,{0,0,0,0});});
+    require(ApexButtonSlots==std::array<unsigned,7>{0,1,2,3,4,14,15},"physical button mapping");
+    for(unsigned slot=0;slot<=16;++slot){
+        if(writableButtonSlot(slot)){auto c=buildButtonWrite(7,slot,{3,0,0xE9,0});require(c[0]==0x50&&c[1]==7&&c[2]==slot&&c[7]==255-0x50-7-slot&&c[10]==0xE9,"exact physical button address");}
+        else rejects([&]{buildButtonWrite(7,slot,{0,0,0,0});});
+    }
+    require(validButtonAction({1,0,0xF5,1})&&validButtonAction({1,0,0xF5,255}),"factory wheel actions");
+    require(!validButtonAction({1,0,0xF5,0})&&!validButtonAction({1,0,0xF5,2})&&!validButtonAction({1,0,0xF9,1}),"reject unsupported wheel actions");
+    for(auto mode:{Mode::Receiver,Mode::Cable,Mode::Bluetooth})for(unsigned slot:{14u,15u}){
+        Mock m;m.connection=mode;Protocol p(m);
+        auto reply=[&](const Block& b){if(mode==Mode::Receiver)m.read(b);else m.replies.push_back(pack(b));};
+        auto config=base;config[8]=7;auto before=d0;
+        before[56]=before[60]=1;before[58]=before[62]=0xF5;before[59]=1;before[63]=255;
+        auto after=before;const ButtonAction action{3,0,0xE9,0};std::copy(action.begin(),action.end(),after.begin()+4*slot);
+        reply(config);reply(before);reply(before);reply(config);if(mode==Mode::Receiver)m.ready(false);reply(after);reply(after);reply(config);
+        require(p.applyButton(7,before,slot,action),"wheel reassignment verified");
+        const ButtonAction original{1,0,0xF5,static_cast<std::uint8_t>(slot==14?1:255)};
+        reply(config);reply(after);reply(after);reply(config);if(mode==Mode::Receiver)m.ready(false);reply(before);reply(before);reply(config);
+        require(p.applyButton(7,after,slot,original),"wheel restoration verified");
+        reply(config);reply(before);reply(before);require(!p.applyButton(7,before,slot,original),"wheel no-op");
+        reply(config);reply(before);reply(before);rejects([&]{p.applyButton(7,after,slot,action);});
+        require(m.replies.empty()&&std::count_if(m.sent.begin(),m.sent.end(),[](const Report& r){return r[1]==0x50;})==2,"wheel no redundant or stale writes");
+    }
     for(auto mode:{Mode::Receiver,Mode::Cable,Mode::Bluetooth}){
         Mock m;m.connection=mode;auto reply=[&](const Block& b){if(mode==Mode::Receiver)m.read(b);else m.replies.push_back(pack(b));};auto route=[&](){if(mode==Mode::Receiver)m.ready(false);};
         auto snapshot=settings;reply(snapshot);route();auto after=snapshot;after[12]|=4;reply(after);Protocol pr(m);require(pr.applySetting(snapshot,Setting::Ripple,1),"verified editor setting");
@@ -271,9 +299,9 @@ int main(){try{
     // Native general editor: aggregate only changed fields in one verified D3 write.
     GeneralValues values{};for(std::size_t i=0;i<GeneralFields.size();++i)values[i]=settingValue(settings,GeneralFields[i]);
     const auto unchangedValues=values;
-    values[0]=5;values[1]=3;values[2]=21;values[3]=1;values[4]=2;values[5]=1;values[6]=120;values[7]=60;
+    values[0]=5;values[1]=3;values[2]=21;values[3]=1;values[4]=2;values[5]=1;values[6]=120;values[7]=60;values[8]=24;values[9]=25;
     auto batch=buildGeneralWrite(settings,values);
-    auto expectedBatch=settings;expectedBatch[0]=0x53;expectedBatch[7]=0xAC;expectedBatch[10]=5;expectedBatch[8]=3;expectedBatch[15]=21;expectedBatch[12]|=4;expectedBatch[0x34]=2;expectedBatch[0x35]=1;expectedBatch[0x28]=120;expectedBatch[0x29]=0;expectedBatch[0x2C]=60;expectedBatch[0x2D]=0;
+    auto expectedBatch=settings;expectedBatch[0]=0x53;expectedBatch[7]=0xAC;expectedBatch[10]=5;expectedBatch[8]=3;expectedBatch[15]=21;expectedBatch[12]|=4;expectedBatch[0x34]=2;expectedBatch[0x35]=1;expectedBatch[0x28]=120;expectedBatch[0x29]=0;expectedBatch[0x2C]=60;expectedBatch[0x2D]=0;expectedBatch[14]=24;expectedBatch[16]=25;
     require(batch==expectedBatch,"batch preserves all unrelated bytes and rate");
     auto invalidValues=values;invalidValues[0]=11;rejects([&]{buildGeneralWrite(settings,invalidValues);});
     invalidValues=values;invalidValues[6]=42;rejects([&]{buildGeneralWrite(settings,invalidValues);});

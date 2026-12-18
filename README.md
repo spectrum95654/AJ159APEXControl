@@ -2,7 +2,7 @@
 
 **Configurador independiente para el mouse AJAZZ AJ159 APEX.**
 
-Windows 10/11 x64 · C++17 y Win32 nativo · Español · **v0.1.20 (experimental)**
+Windows 10/11 x64 · C++17 y Win32 nativo · Español · **v0.1.22 (experimental)**
 
 Desarrollado por **Abel Elias Ledo Amachi (By Abel Ledo)** — **Spectrum Engineer Technologies**.
 
@@ -25,10 +25,24 @@ La tabla describe el alcance del código, no una certificación de todas las ope
 
 El reloj de la base TFT es independiente del transporte del mouse.
 
-## Novedades de la v0.1.20
+## Novedades de la v0.1.22
+
+- D3: intervalo doble clic y botón como rueda (1–255). Bluetooth conserva el código de frecuencia no configurable aunque sea desconocido; USB y receptor mantienen sus validaciones.
+- Botones: nueve acciones adicionales, matriz en lista de los siete controles, tres selectores HID, captura de atajos Win32 (Ctrl/Alt/Shift + tecla admitida), edición de rapid-fire. Mantiene clic izquierdo protegido.
+- TFT: hasta 194 cuadros según el descriptor; navegación, reproducción/pausa, añadir, duplicar, quitar, reordenar, girar y espejo. Archivos locales `.ajt` contienen cuadros RGB888 y retardo, no firmware.
+- Macros: lista de eventos, añadir/quitar/reordenar, guardar/abrir archivos `.ajm` de 256 bytes. Escritura sigue siendo experimental, USB/2.4 GHz y con relectura. No se borra un slot vacío ni se introducen eventos no identificados.
+- Parámetros: exportar/importar borrador D3 en `.ajp`, sin cambiar el perfil de destino ni escribir hasta Aplicar cambios. No es un respaldo completo de DPI, botones o macros.
+- Migración GDIEngine, grabación de macros, movimientos de ratón y respaldo completo de perfiles aún pendientes. Compilación MSVC y pruebas físicas pendientes.
+
+## Novedades de la v0.1.21
+
+- Siete controles físicos visibles, seis editables; clic izquierdo protegido. Rueda arriba/abajo en slots 14/15, con acciones originales disponibles. Confirmación experimental antes de escribir la rueda.
+- Mapeo contrastado con la matriz oficial APEX y la captura D0 de fábrica. Pruebas simuladas, sin validación física.
+
+## Novedades de la v0.1.20 (histórico)
 
 - Suspensión editable con teclado en segundos: 0, 20 o múltiplos de 60 hasta 3600. Los valores existentes desconocidos se conservan si no se modifican. La validación del borrador no realiza I/O.
-- Personalizar TFT: importación BMP/JPEG/PNG/GIF mediante GDI+ de Windows, ajuste proporcional a 128 × 128, vista previa GDI y cinco capas para imagen estática. GIF con intervalo uniforme editable (1–255 ms), máximo local conservador de 20 fotogramas, capa 1. Transferencia experimental A5/25 con confirmación, un único hilo temporal y exclusión HID. No existe lectura de respaldo de imágenes; comprobar físicamente el resultado.
+- Personalizar TFT: importación BMP/JPEG/PNG/GIF mediante GDI+ de Windows, ajuste proporcional a 128 × 128, vista previa GDI y cinco capas para imagen estática. GIF con intervalo uniforme editable (1–255 ms), máximo calculado de 194 fotogramas (pendiente de validar físicamente), capa 1. Transferencia experimental A5/25 con confirmación, un único hilo temporal y exclusión HID. No existe lectura de respaldo de imágenes; comprobar físicamente el resultado.
 - Macros internas: 20 slots declarados, editor textual de códigos HID, pulsación/liberación y retardo; lectura doble y escritura con relectura experimental por USB/2.4 GHz. Movimientos y otros eventos desconocidos se preservan sin editar; no se escribe una macro vacía. Asignación desde Editar botones, con tres modos de repetición.
 - Cuenta regresiva 1–99 s y asignación a botón, experimental sin relectura. BLE no habilitado para estas nuevas funciones.
 - Nuevas acciones multimedia, navegador y aplicaciones. Se conserva la protección del clic izquierdo y el método de escritura D0 anterior.
@@ -56,8 +70,8 @@ Los binarios se generan mediante GitHub Actions y se publican en la sección **R
 
 | Paquete | Uso |
 |---|---|
-| `AJ159APEXControl_v0.1.20_Portable_x64.zip` | Extraer y ejecutar `AJ159APEXControl.exe`. No registra tareas por defecto. |
-| `AJ159APEXControl_v0.1.20_Setup_x64.exe` | Instalar, actualizar o desinstalar en Archivos de programa. Habilita la tarea de sincronización para la cuenta del escritorio. |
+| `AJ159APEXControl_v0.1.22_Portable_x64.zip` | Extraer y ejecutar `AJ159APEXControl.exe`. No registra tareas por defecto. |
+| `AJ159APEXControl_v0.1.22_Setup_x64.exe` | Instalar, actualizar o desinstalar en Archivos de programa. Habilita la tarea de sincronización para la cuenta del escritorio. |
 | `SHA256SUMS.txt` | Verificar la integridad de los paquetes. |
 
 El instalador nativo utiliza `%ProgramFiles%\AJ159APEXControl` (normalmente `C:\Program Files\AJ159APEXControl`). Crea accesos directos en el escritorio público y en el menú Inicio común, registra la desinstalación para el equipo y muestra la ruta al terminar. Solo el instalador y el desinstalador requieren elevación UAC; el configurador y la tarea de reloj se ejecutan con permisos normales.
@@ -108,7 +122,7 @@ Se mantienen los límites anteriores de los demás ajustes; la ampliación de su
 
 ### Editar botones
 
-Permite editar clic derecho, clic central y los dos botones laterales mediante funciones conocidas, teclado, multimedia, DPI y pulsación repetida (Rapid-fire). El clic izquierdo y los registros no identificados están protegidos. No se incluyen macros internas de firmware. Se pueden introducir cuatro bytes HEX de formatos conocidos; se rechazan las asignaciones no autorizadas.
+Permite editar clic derecho, clic central, los dos botones laterales y ambas direcciones de rueda mediante funciones conocidas, teclado, multimedia, DPI y pulsación repetida (Rapid-fire). El clic izquierdo y los registros no identificados están protegidos. Incluye macros internas experimentales por USB y 2.4 GHz. Se pueden introducir cuatro bytes HEX de formatos conocidos; se rechazan las asignaciones no autorizadas.
 
 ### Restaurar configuración de fábrica
 

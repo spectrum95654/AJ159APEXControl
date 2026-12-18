@@ -26,7 +26,7 @@ TftImagePackets buildTftFramePackets(const TftRgb& rgb,unsigned frame,unsigned c
 }
 TftImagePackets buildTftImagePackets(const TftRgb& rgb,unsigned layerIndex){return buildTftFramePackets(rgb,layerIndex,1,0);}
 void uploadTft(Transport& io,const std::vector<TftRgb>& frames,unsigned layer,unsigned delay,void(*progress)(void*,unsigned,unsigned),void* context){
-    if(io.mode()!=Mode::Receiver||frames.empty()||frames.size()>TftMaxFrames||layer>=5||(frames.size()>1&&(layer!=0||delay<1||delay>255)))throw std::runtime_error("Transferencia TFT inválida: base directa, 1–20 cuadros; GIF usa capa 1.");
+    if(io.mode()!=Mode::Receiver||frames.empty()||frames.size()>TftMaxFrames||layer>=5||(frames.size()>1&&(layer!=0||delay<1||delay>255)))throw std::runtime_error("Transferencia TFT inválida: base directa, 1–194 cuadros; GIF usa capa 1.");
     const auto count=static_cast<unsigned>(frames.size());
     // One A5 handshake for the entire GIF, as in drawFrameToKeyboardGIF.
     const auto first=buildTftFramePackets(frames[0],count==1?layer:0,count,count==1?0:delay);

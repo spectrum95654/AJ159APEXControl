@@ -16,7 +16,7 @@ std::wstring key(unsigned v){
 std::wstring action(unsigned a,unsigned b,unsigned c,unsigned d){
     if(a==0){if(!(b||c||d))return L"Sin asignación / deshabilitado (si es un control activo)";std::wstring s;for(auto k:{b,c,d})if(k){if(!s.empty())s+=L" + ";s+=key(k);}return s;}
     if(a==1&&b==0&&d==0){switch(c){case 0xF0:return L"Clic izquierdo";case 0xF1:return L"Clic derecho";case 0xF2:return L"Clic central";case 0xF3:return L"Atrás";case 0xF4:return L"Adelante";}}
-    if(a==1&&b==0&&c==0xF5&&(d==1||d==255))return d==1?L"Rueda arriba (candidato)":L"Rueda abajo (candidato)";
+    if(a==1&&b==0&&c==0xF5&&(d==1||d==255))return d==1?L"Rueda arriba":L"Rueda abajo";
     if(a==3&&b==0&&d==0){switch(c){case 0xE2:return L"Silenciar";case 0xE9:return L"Subir volumen";case 0xEA:return L"Bajar volumen";default:return L"Multimedia: código 0x"+hex(c)+L" (sin validar)";}}
     if(a==0x0B)return L"Rapid-fire: "+key(b)+L", intervalo "+std::to_wstring(c)+L" ms, repeticiones "+std::to_wstring(d);
     if(a==0x14&&b==0&&d==0){switch(c){case 0:return L"DPI Cycle";case 1:return L"DPI +";case 2:return L"DPI -";}}
@@ -48,7 +48,7 @@ std::wstring describeDpi(const Block& b,unsigned profile){
 std::wstring describeButtons(const Block& b){
     if(looksLikeStatus(b))throw std::runtime_error("D0 contiene cabecera F7.");
     const wchar_t* labels[]={L"Clic izquierdo",L"Clic derecho",L"Clic central",L"Lateral delantero (confirmado)",L"Lateral trasero",L"Registro DPI (ubicación física no confirmada)"};
-    std::wostringstream s;for(unsigned i=0;i<16;++i){const auto j=i*4;s<<L"0x"<<hex(j)<<L" ";if(i<6)s<<labels[i];else if(i==14)s<<L"Rueda arriba (candidato)";else if(i==15)s<<L"Rueda abajo (candidato)";else s<<L"Registro sin identificar";
+    std::wostringstream s;for(unsigned i=0;i<16;++i){const auto j=i*4;s<<L"0x"<<hex(j)<<L" ";if(i<6)s<<labels[i];else if(i==14)s<<L"Rueda arriba";else if(i==15)s<<L"Rueda abajo";else s<<L"Registro sin identificar";
         s<<L": "<<hex(b[j])<<L" "<<hex(b[j+1])<<L" "<<hex(b[j+2])<<L" "<<hex(b[j+3])<<L" -> ";if(i>=6&&i<14&&!(b[j]||b[j+1]||b[j+2]||b[j+3]))s<<L"Vacío / reservado";else s<<action(b[j],b[j+1],b[j+2],b[j+3]);s<<L"\r\n";
     }return s.str();
 }

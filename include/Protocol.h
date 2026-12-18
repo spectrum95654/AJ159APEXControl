@@ -46,11 +46,16 @@ int decode(const Block& b);
 Block buildWrite(const Block& current,int hz);
 Block buildD3Write(const Block& current,unsigned offset,unsigned value);
 Block buildDpiWrite(const Block& current,unsigned profile,unsigned level,unsigned dpi);
-enum class Setting { Debounce, Profile, Scroll, Ripple, Lod, Straight, SleepBluetooth, SleepReceiver };
-inline constexpr std::array<Setting,8> GeneralFields{Setting::Debounce,Setting::Profile,Setting::Scroll,Setting::Ripple,Setting::Lod,Setting::Straight,Setting::SleepBluetooth,Setting::SleepReceiver};
+enum class Setting { Debounce, Profile, Scroll, Ripple, Lod, Straight, SleepBluetooth, SleepReceiver, DoubleClick, ButtonToWheel };
+inline constexpr std::array<Setting,10> GeneralFields{Setting::Debounce,Setting::Profile,Setting::Scroll,Setting::Ripple,Setting::Lod,Setting::Straight,Setting::SleepBluetooth,Setting::SleepReceiver,Setting::DoubleClick,Setting::ButtonToWheel};
 using GeneralValues=std::array<unsigned,GeneralFields.size()>;
 using MacroBytes = std::array<std::uint8_t,256>;
 using ButtonAction = std::array<std::uint8_t,4>;
+// Physical APEX layout FP: visual keys 1–5, 8, 9; D0 matrix sra.
+inline constexpr std::array<unsigned,7> ApexButtonSlots{0,1,2,3,4,14,15};
+constexpr bool writableButtonSlot(unsigned slot) noexcept {
+    return (slot>=1&&slot<=4)||slot==14||slot==15;
+}
 Block buildSettingWrite(const Block& current,Setting setting,unsigned value);
 unsigned settingValue(const Block& current,Setting setting);
 Block buildGeneralWrite(const Block& current,const GeneralValues& values);
