@@ -267,11 +267,12 @@ case WM_COMMAND:
         const wchar_t* transport=aj159apexcontrol::modeName(mode);
         const std::wstring prompt=std::wstring(L"Transporte: ")+transport+L"\n\nSe perderán los ajustes personalizados del mouse y de sus ocho perfiles. En nuestras pruebas anteriores se conservaron los datos de la pantalla de la base.\n\n¿Restaurar configuración de fábrica?";
         if(MessageBoxW(w,prompt.c_str(),L"Confirmar restauración de fábrica",MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)!=IDYES)return 0;
+        const bool auditMacros=mode!=aj159apexcontrol::Mode::Bluetooth&&MessageBoxW(w,L"¿Comparar los 20 slots de macros antes y después del reset? Requiere muchas lecturas HID y puede tardar varios minutos. Si falla la lectura previa no se ejecuta el reset.",L"Auditoría de macros",MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)==IDYES;
         SendMessageW(combo,CB_SETCURSEL,static_cast<WPARAM>(-1),0);
         previous.clear();lastDiff=L"Capturas anteriores descartadas tras solicitar la restauración.";
         show(L"Restaurando y verificando los ocho perfiles. No desconectes el mouse.");UpdateWindow(output);
         const auto old=SetCursor(LoadCursorW(nullptr,IDC_WAIT));
-        try{show(aj159apexcontrol::restoreFactory(mode));if(aj159apexcontrol::supportsRate(mode))selectRate(1000);PostMessageW(w,Refresh,0,0);}
+        try{show(aj159apexcontrol::restoreFactory(mode,auditMacros));if(aj159apexcontrol::supportsRate(mode))selectRate(1000);PostMessageW(w,Refresh,0,0);}
         catch(const std::exception& e){show(L"ERROR: "+widen(e.what()));}
         SetCursor(old);return 0;
     }

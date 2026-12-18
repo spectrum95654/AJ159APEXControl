@@ -86,3 +86,12 @@ Para los nuevos campos y las estructuras de imagen, véase [auditoría](AUDITORI
 ## Complemento v0.1.20
 
 Los campos de suspensión se editan en segundos. Para A5/25, 96/16, 55 y nuevas acciones, ver [AUDITORIA_V0.1.20.md](AUDITORIA_V0.1.20.md). Nuevas escrituras experimentales; los resultados simulados no certifican funcionamiento físico.
+
+
+## Resets parciales v0.1.24
+
+Referencia oficial AJAZZ 2.1.94, descriptor `_l` del AJ159 APEX y matriz `sra` coincidente con D0 de fábrica. `Reset all DPIs` llama a `setDpis(defaultCurrentDPI, count, [DPI X, DPI Y], dpiColors)`; se conservan colores. La implementación usa `54`, 400/800/1200/1600/2400/3200/0/0 en ambos ejes, activo índice 1 y cabecera D4 vigente (no fuerza el campo 03 a 06). `50` restaura un solo slot físico. `53` restaura parámetros conocidos desde la captura D3, conserva perfil, frecuencia y bits desconocidos. Son escrituras verificadas con snapshots, no códigos de reset parcial desconocidos. Ninguna envía `02`.
+
+Clear Screen llama a `setFlashChipErase` en el modelo de base `qpa`: `AC 00 00 00 00 00 00 53`, respuesta tras 150 ms `AC AA AA 55 55`; la interfaz oficial estima 55 s. Se usa exclusivamente la interfaz HID de la base VID 3151/PID 5007/usage 2, previa lectura AD válida. Se confirma aceptación, no contenido borrado ni finalización física. Es borrado del chip de pantalla según el nombre de función oficial, no una operación comprobada de borrado selectivo por archivo. No se envían comandos de firmware ni se reintenta AC. No se dispone de respaldo por lectura de imágenes.
+
+Auditoría opcional de macros: doble lectura de cada slot 96 antes y después del reset 02, comparación de bytes/eventos; un slot previamente vacío no demuestra que el reset elimina macros. No se habilita para BLE por faltar encapsulado de respuesta de macros.

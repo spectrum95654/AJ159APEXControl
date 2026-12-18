@@ -2,7 +2,7 @@
 
 **Configurador independiente para el mouse AJAZZ AJ159 APEX.**
 
-Windows 10/11 x64 · C++17 y Win32 nativo · Español · **v0.1.23 (experimental)**
+Windows 10/11 x64 · C++17 y Win32 nativo · Español · **v0.1.24 (experimental)**
 
 Desarrollado por **Abel Elias Ledo Amachi (By Abel Ledo)** — **Spectrum Engineer Technologies**.
 
@@ -25,7 +25,18 @@ La tabla describe el alcance del código, no una certificación de todas las ope
 
 El reloj de la base TFT es independiente del transporte del mouse.
 
-## Novedades de la v0.1.23
+## Novedades de la v0.1.24
+
+- Restauración individual de los siete controles físicos del perfil activo, con protección del último clic izquierdo y verificación D0.
+- Restauración exclusiva de los ocho DPI X/Y del perfil activo y selección del segundo nivel (800 DPI). Conserva colores y cabecera D4, igual que el comportamiento del botón oficial respecto a los colores.
+- Restauración de parámetros D3 conocidos: debounce, intervalo doble clic, emulación rueda/botón, Ripple, LOD, Straight y suspensión. Conserva frecuencia, perfil y campos desconocidos; no cambia DPI, asignaciones ni macros. Es una función propia, no un reset parcial del firmware.
+- Borrado TFT físico experimental: comando AC de la base, igual al botón Clear Screen oficial, con preconsulta AD, confirmación AA AA 55 55, espera de 55 s y sin reintentos automáticos. El alcance real del borrado del chip todavía debe comprobarse. No hay recuperación de imágenes desde el dispositivo.
+- Editor TFT: nuevo lienzo local, pincel izquierdo, borrador derecho, selector de color, limpiar lienzo, deshacer/rehacer hasta 20 cambios del fotograma actual. No se escribe en HID al dibujar. La historia se reinicia al cambiar de fotograma o diseño.
+- Auditoría opcional de macros antes y después del reset global por USB/2.4 GHz. No se escribe en los slots de macros durante la auditoría. El resultado depende del hardware; si la lectura previa falla, se cancela antes del reset. BLE aún no admite lectura macro.
+- Limpieza del borrador de macros local, sin borrar el slot físico.
+- Pruebas simuladas de los resets parciales en los tres transportes y del borrado TFT. MSVC y hardware pendientes. La administración avanzada de perfiles, grabación de macros y migración GDIEngine no se completaron en esta versión.
+
+## Novedades de la v0.1.23 (histórico)
 
 - Protección dinámica del clic izquierdo por perfil, comprobada contra D0 actual antes de escribir, incluso en los atajos CLI. Los siete controles son editables; la rueda no cuenta como botón pulsable de respaldo.
 - Se rechazan macros mientras se pulsa en las dos direcciones de rueda, como en el software oficial.
@@ -76,8 +87,8 @@ Los binarios se generan mediante GitHub Actions y se publican en la sección **R
 
 | Paquete | Uso |
 |---|---|
-| `AJ159APEXControl_v0.1.23_Portable_x64.zip` | Extraer y ejecutar `AJ159APEXControl.exe`. No registra tareas por defecto. |
-| `AJ159APEXControl_v0.1.23_Setup_x64.exe` | Instalar, actualizar o desinstalar en Archivos de programa. Habilita la tarea de sincronización para la cuenta del escritorio. |
+| `AJ159APEXControl_v0.1.24_Portable_x64.zip` | Extraer y ejecutar `AJ159APEXControl.exe`. No registra tareas por defecto. |
+| `AJ159APEXControl_v0.1.24_Setup_x64.exe` | Instalar, actualizar o desinstalar en Archivos de programa. Habilita la tarea de sincronización para la cuenta del escritorio. |
 | `SHA256SUMS.txt` | Verificar la integridad de los paquetes. |
 
 El instalador nativo utiliza `%ProgramFiles%\AJ159APEXControl` (normalmente `C:\Program Files\AJ159APEXControl`). Crea accesos directos en el escritorio público y en el menú Inicio común, registra la desinstalación para el equipo y muestra la ruta al terminar. Solo el instalador y el desinstalador requieren elevación UAC; el configurador y la tarea de reloj se ejecutan con permisos normales.
@@ -132,7 +143,7 @@ Permite editar los siete controles físicos mediante funciones conocidas, teclad
 
 ### Restaurar configuración de fábrica
 
-Solicita una confirmación explícita, ya que elimina los ajustes personalizados. Utiliza el comando `02`, no los resets parciales de GearHub. Restaura los ajustes del mouse y verifica D3 y los ocho perfiles D4/D0. Las referencias de fábrica solo se usan para comparar, no para reconstruir la configuración. En las pruebas anteriores se conservaron los datos de la pantalla de la base. No se escriben imágenes ni firmware.
+Solicita una confirmación explícita, ya que elimina los ajustes personalizados. Utiliza el comando `02`, no los resets parciales de GearHub. Restaura los ajustes del mouse y verifica D3 y los ocho perfiles D4/D0. El reset global usa las referencias de fábrica solo para comparar. Los resets parciales nuevos se construyen sobre una lectura vigente y restauran solo los campos conocidos. En las pruebas anteriores se conservaron los datos de la pantalla de la base. No se escriben imágenes ni firmware.
 
 **Precaución:** el programa conserva los bytes desconocidos y evita escrituras redundantes. Si falla una verificación posterior, el cambio podría haberse aplicado. Vuelve a leer antes de reintentar; no hay reversión ni reintento automático de la escritura.
 
@@ -223,7 +234,7 @@ Detalles técnicos: [docs/PROTOCOLO.md](docs/PROTOCOLO.md).
 
 ## Alcance y validación
 
-Sin .NET, Qt, Electron, WebView, telemetría ni procesos residentes obligatorios. No se incluyen carga de GIF/imágenes, actualización de firmware, resets parciales ni selector de idioma. Las operaciones HID síncronas pueden bloquear temporalmente la interfaz. No se han medido aún RAM, CPU ni latencia real en Windows.
+Sin .NET, Qt, Electron, WebView, telemetría ni procesos residentes obligatorios. Se incluyen carga de GIF/imágenes y resets parciales experimentales; no se incluye actualización de firmware ni selector de idioma. Las operaciones HID síncronas pueden bloquear temporalmente la interfaz. No se han medido aún RAM, CPU ni latencia real en Windows.
 
 La v0.1.19 supera las pruebas de regresión del núcleo en Linux, incluidas las nuevas pruebas DPI, suspensión, consulta AD simulada y codificación TFT. Queda pendiente comprobar físicamente los límites ampliados y AD. Quedan pendientes la compilación MSVC completa, la validación física de la expansión DPI 7/8, el instalador/desinstalador (incluido el recurso integrado), la detección y sincronización en Windows, la cabecera de batería, DPI y LOD, el panel plegable de diagnóstico, el selector de colores, la distribución y los estilos visuales de los editores, las esquinas DWM y el escalado de la interfaz, las escrituras agrupadas de D3 y D4 y la medición de recursos. No se considera una versión estable hasta completar esas pruebas.
 

@@ -6,9 +6,12 @@
 #include "TftImage.h"
 #include "Macro.h"
 #include <commdlg.h>
+#include <commctrl.h>
+#include <windowsx.h>
 #include <objidl.h>
 #include <gdiplus.h>
 #include <iterator>
+#include <cstdlib>
 #include <algorithm>
 #include <array>
 #include <memory>
@@ -29,7 +32,7 @@ void error(HWND w,const std::exception& e){set(w,IDC_RESULT,L"ERROR: "+widen(e.w
 bool confirm(HWND w,const wchar_t* msg){return MessageBoxW(w,msg,L"Operación experimental",MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)==IDYES;}
 std::wstring filePath(HWND w,bool save,const wchar_t* filter,const wchar_t* ext){wchar_t path[32768]{};OPENFILENAMEW of{};of.lStructSize=sizeof(of);of.hwndOwner=w;of.lpstrFilter=filter;of.lpstrFile=path;of.nMaxFile=static_cast<DWORD>(std::size(path));of.lpstrDefExt=ext;of.Flags=OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR|(save?OFN_OVERWRITEPROMPT:OFN_FILEMUSTEXIST);return (save?GetSaveFileNameW(&of):GetOpenFileNameW(&of))?path:L"";}
 struct GdiPlus {ULONG_PTR token=0;GdiPlus(){Gdiplus::GdiplusStartupInput in;if(Gdiplus::GdiplusStartup(&token,&in,nullptr)!=Gdiplus::Ok)throw std::runtime_error("No se inició GDI+.");}~GdiPlus(){Gdiplus::GdiplusShutdown(token);}};
-struct TftState {std::vector<TftRgb> frames;unsigned delay=50,index=0;bool busy=false,playing=false;std::thread worker;std::wstring result;};
+struct TftState {std::vector<TftRgb> frames;unsigned delay=50,index=0;bool busy=false,playing=false;std::thread worker;std::wstring result;COLORREF color=RGB(255,255,255);std::vector<TftRgb> undo,redo;bool drawing=false,erase=false;int lastX=0,lastY=0;};
 void gdCheck(Gdiplus::Status s){if(s!=Gdiplus::Ok)throw std::runtime_error("No se pudo decodificar la imagen.");}
 std::vector<TftRgb> loadImage(const wchar_t* path,unsigned& delay){
     using namespace Gdiplus;
@@ -52,15 +55,39 @@ std::vector<TftRgb> loadImage(const wchar_t* path,unsigned& delay){
 void saveDesign(const std::wstring& path,const TftState& s){std::ofstream f(std::filesystem::path(path),std::ios::binary|std::ios::trunc);const char header[]={'A','J','T','1',static_cast<char>(s.frames.size()),static_cast<char>(s.delay)};f.write(header,sizeof(header));for(const auto& frame:s.frames)f.write(reinterpret_cast<const char*>(frame.data()),frame.size());if(!f)throw std::runtime_error("No se pudo guardar el diseño.");}
 void loadDesign(const std::wstring& path,TftState& s){std::ifstream f(std::filesystem::path(path),std::ios::binary);unsigned char h[6]{};f.read(reinterpret_cast<char*>(h),6);if(!f||h[0]!='A'||h[1]!='J'||h[2]!='T'||h[3]!='1'||!h[4]||h[4]>TftMaxFrames||!h[5])throw std::runtime_error("Diseño inválido.");std::vector<TftRgb> frames(h[4]);for(auto& frame:frames)f.read(reinterpret_cast<char*>(frame.data()),frame.size());if(!f||f.peek()!=std::char_traits<char>::eof())throw std::runtime_error("Longitud de diseño inválida.");s.frames=std::move(frames);s.delay=h[5];s.index=0;}
 void preview(HWND w,TftState& s){InvalidateRect(GetDlgItem(w,IDC_TFT_PREVIEW),nullptr,FALSE);set(w,IDC_TFT_FRAME,s.frames.empty()?L"Sin imagen":L"Fotograma "+std::to_wstring(s.index+1)+L" / "+std::to_wstring(s.frames.size()));}
+void tftEnabled(HWND w,TftState& s);
+void rememberFrame(TftState& s){if(s.undo.size()>=20)s.undo.erase(s.undo.begin());s.undo.push_back(s.frames[s.index]);s.redo.clear();}
+void resetHistory(TftState& s){s.undo.clear();s.redo.clear();}
+void paintLine(TftState& s,int x,int y){
+    auto& rgb=s.frames[s.index];int px=s.lastX,py=s.lastY;
+    const int dx=std::abs(x-px),dy=-std::abs(y-py),sx=px<x?1:-1,sy=py<y?1:-1;int err=dx+dy;
+    const auto c=s.erase?RGB(0,0,0):s.color;
+    for(;;){const auto i=3*(py*128+px);rgb[i]=GetRValue(c);rgb[i+1]=GetGValue(c);rgb[i+2]=GetBValue(c);if(px==x&&py==y)break;const int e=2*err;if(e>=dy){err+=dy;px+=sx;}if(e<=dx){err+=dx;py+=sy;}}
+    s.lastX=x;s.lastY=y;
+}
+LRESULT CALLBACK canvasProc(HWND control,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR id,DWORD_PTR ref){
+    auto& s=*reinterpret_cast<TftState*>(ref);HWND w=GetParent(control);
+    if(msg==WM_NCDESTROY){RemoveWindowSubclass(control,canvasProc,id);return DefSubclassProc(control,msg,wp,lp);}
+    if(msg==WM_CAPTURECHANGED){s.drawing=false;return DefSubclassProc(control,msg,wp,lp);}
+    if(msg==WM_LBUTTONDOWN||msg==WM_RBUTTONDOWN||msg==WM_MOUSEMOVE||msg==WM_LBUTTONUP||msg==WM_RBUTTONUP){
+        if(s.busy||s.frames.empty())return DefSubclassProc(control,msg,wp,lp);
+        RECT r{};GetClientRect(control,&r);const int n=(std::min)(r.right-r.left,r.bottom-r.top);if(n<=0)return 0;
+        const int x=std::clamp(GET_X_LPARAM(lp)*128/n,0,127),y=std::clamp(GET_Y_LPARAM(lp)*128/n,0,127);
+        if(msg==WM_LBUTTONDOWN||msg==WM_RBUTTONDOWN){if(s.drawing)return 0;try{s.playing=false;KillTimer(w,1);rememberFrame(s);s.drawing=true;s.erase=msg==WM_RBUTTONDOWN;s.lastX=x;s.lastY=y;SetCapture(control);}catch(...){s.drawing=false;return 0;}}
+        if(s.drawing){paintLine(s,x,y);preview(w,s);if(msg==WM_LBUTTONUP||msg==WM_RBUTTONUP){s.drawing=false;ReleaseCapture();tftEnabled(w,s);}}
+        return 0;
+    }
+    return DefSubclassProc(control,msg,wp,lp);
+}
 constexpr UINT TftProgress=WM_APP+40,TftFinished=WM_APP+41;
 void tftProgress(void* context,unsigned done,unsigned total){PostMessageW(static_cast<HWND>(context),TftProgress,done,total);}
-void tftEnabled(HWND w,TftState& s){const bool loaded=!s.frames.empty();EnableWindow(GetDlgItem(w,IDC_TFT_OPEN),!s.busy);EnableWindow(GetDlgItem(w,IDC_TFT_LAYER),loaded&&!s.busy&&s.frames.size()==1);EnableWindow(GetDlgItem(w,IDC_TFT_DELAY),loaded&&!s.busy&&s.frames.size()>1);EnableWindow(GetDlgItem(w,IDC_APPLY),loaded&&!s.busy);EnableWindow(GetDlgItem(w,IDCANCEL),!s.busy);for(int id:{IDC_TFT_PREV,IDC_TFT_NEXT,IDC_TFT_PLAY,IDC_TFT_DUP,IDC_TFT_REMOVE,IDC_TFT_LEFT,IDC_TFT_RIGHT,IDC_TFT_SAVE,IDC_TFT_ROTATE,IDC_TFT_FLIP})EnableWindow(GetDlgItem(w,id),loaded&&!s.busy);for(int id:{IDC_TFT_APPEND,IDC_TFT_LOAD})EnableWindow(GetDlgItem(w,id),!s.busy);}
+void tftEnabled(HWND w,TftState& s){const bool loaded=!s.frames.empty();EnableWindow(GetDlgItem(w,IDC_TFT_OPEN),!s.busy);EnableWindow(GetDlgItem(w,IDC_TFT_LAYER),loaded&&!s.busy&&s.frames.size()==1);EnableWindow(GetDlgItem(w,IDC_TFT_DELAY),loaded&&!s.busy&&s.frames.size()>1);EnableWindow(GetDlgItem(w,IDC_APPLY),loaded&&!s.busy);EnableWindow(GetDlgItem(w,IDCANCEL),!s.busy);for(int id:{IDC_TFT_PREV,IDC_TFT_NEXT,IDC_TFT_PLAY,IDC_TFT_DUP,IDC_TFT_REMOVE,IDC_TFT_LEFT,IDC_TFT_RIGHT,IDC_TFT_SAVE,IDC_TFT_ROTATE,IDC_TFT_FLIP})EnableWindow(GetDlgItem(w,id),loaded&&!s.busy);for(int id:{IDC_TFT_APPEND,IDC_TFT_LOAD,IDC_TFT_NEW,IDC_TFT_COLOR,IDC_TFT_CLEAR_DEVICE})EnableWindow(GetDlgItem(w,id),!s.busy);EnableWindow(GetDlgItem(w,IDC_TFT_CLEAR_LOCAL),loaded&&!s.busy);EnableWindow(GetDlgItem(w,IDC_TFT_UNDO),loaded&&!s.busy&&!s.undo.empty());EnableWindow(GetDlgItem(w,IDC_TFT_REDO),loaded&&!s.busy&&!s.redo.empty());}
 INT_PTR CALLBACK tftDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     auto* s=reinterpret_cast<TftState*>(GetWindowLongPtrW(w,DWLP_USER));
-    if(msg==WM_INITDIALOG){s=reinterpret_cast<TftState*>(lp);SetWindowLongPtrW(w,DWLP_USER,lp);preferRoundedCorners(w);items(w,IDC_TFT_LAYER,5);set(w,IDC_TFT_DELAY,L"50");set(w,IDC_RESULT,L"Abre una imagen. Cierra el software oficial antes de enviar.");tftEnabled(w,*s);return TRUE;}
+    if(msg==WM_INITDIALOG){s=reinterpret_cast<TftState*>(lp);SetWindowLongPtrW(w,DWLP_USER,lp);preferRoundedCorners(w);items(w,IDC_TFT_LAYER,5);SetWindowSubclass(GetDlgItem(w,IDC_TFT_PREVIEW),canvasProc,1,reinterpret_cast<DWORD_PTR>(s));set(w,IDC_TFT_DELAY,L"50");set(w,IDC_RESULT,L"Abre una imagen. Cierra el software oficial antes de enviar.");tftEnabled(w,*s);return TRUE;}
     if(!s)return FALSE;
     if(msg==WM_CLOSE){if(!s->busy)EndDialog(w,0);return TRUE;}
-    if(msg==WM_TIMER&&wp==1){if(!s->busy&&s->playing&&s->frames.size()>1){s->index=(s->index+1)%static_cast<unsigned>(s->frames.size());preview(w,*s);}return TRUE;}
+    if(msg==WM_TIMER&&wp==1){if(!s->busy&&s->playing&&s->frames.size()>1){s->index=(s->index+1)%static_cast<unsigned>(s->frames.size());resetHistory(*s);preview(w,*s);tftEnabled(w,*s);}return TRUE;}
     if(msg==WM_DRAWITEM&&wp==IDC_TFT_PREVIEW){const auto* di=reinterpret_cast<const DRAWITEMSTRUCT*>(lp);FillRect(di->hDC,&di->rcItem,static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));if(!s->frames.empty()){std::array<BYTE,128*128*3> bgr{};const auto& rgb=s->frames[s->index];for(size_t i=0;i<bgr.size();i+=3){bgr[i]=rgb[i+2];bgr[i+1]=rgb[i+1];bgr[i+2]=rgb[i];}BITMAPINFO bi{};bi.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);bi.bmiHeader.biWidth=128;bi.bmiHeader.biHeight=-128;bi.bmiHeader.biPlanes=1;bi.bmiHeader.biBitCount=24;bi.bmiHeader.biCompression=BI_RGB;const int n=(std::min)(di->rcItem.right-di->rcItem.left,di->rcItem.bottom-di->rcItem.top);StretchDIBits(di->hDC,di->rcItem.left,di->rcItem.top,n,n,0,0,128,128,bgr.data(),&bi,DIB_RGB_COLORS,SRCCOPY);}return TRUE;}
     if(msg==TftProgress){set(w,IDC_RESULT,L"Enviados "+std::to_wstring(wp)+L" de "+std::to_wstring(lp)+L" fotogramas. No desconectes.");return TRUE;}
     if(msg==TftFinished){if(s->worker.joinable())s->worker.join();s->busy=false;tftEnabled(w,*s);set(w,IDC_RESULT,s->result);return TRUE;}
@@ -68,11 +95,19 @@ INT_PTR CALLBACK tftDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     const auto id=LOWORD(wp);if(s->busy)return TRUE;if(id==IDCANCEL){EndDialog(w,0);return TRUE;}
     if(id==IDC_TFT_DELAY&&HIWORD(wp)==EN_CHANGE){try{auto d=number(text(w,id),255);if(d){s->delay=d;if(s->frames.size()>1)SetTimer(w,1,d,nullptr);}}catch(const std::exception&){}return TRUE;}
     try{
-        if(id==IDC_TFT_OPEN||id==IDC_TFT_APPEND){wchar_t path[32768]{};OPENFILENAMEW of{};of.lStructSize=sizeof(of);of.hwndOwner=w;of.lpstrFilter=L"Imágenes\0*.png;*.jpg;*.jpeg;*.bmp;*.gif\0Todos\0*.*\0";of.lpstrFile=path;of.nMaxFile=static_cast<DWORD>(std::size(path));of.Flags=OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR;if(!GetOpenFileNameW(&of))return TRUE;unsigned delay=50;auto f=loadImage(path,delay);KillTimer(w,1);s->playing=false;if(id==IDC_TFT_APPEND&&!s->frames.empty()){if(s->frames.size()+f.size()>TftMaxFrames)throw std::runtime_error("Máximo 194 fotogramas.");s->index=static_cast<unsigned>(s->frames.size());s->frames.insert(s->frames.end(),f.begin(),f.end());delay=s->delay;}else{s->frames=std::move(f);s->index=0;}s->delay=delay;set(w,IDC_TFT_DELAY,std::to_wstring(delay));if(s->frames.size()>1){SendDlgItemMessageW(w,IDC_TFT_LAYER,CB_SETCURSEL,0,0);s->playing=true;SetTimer(w,1,delay,nullptr);}preview(w,*s);tftEnabled(w,*s);set(w,IDC_RESULT,L"Vista previa lista. Aún no se escribió en el dispositivo.");return TRUE;}
-        if(id==IDC_TFT_LOAD||id==IDC_TFT_SAVE){const auto path=filePath(w,id==IDC_TFT_SAVE,L"Diseño TFT APEX\0*.ajt\0\0",L"ajt");if(path.empty())return TRUE;if(id==IDC_TFT_SAVE){if(!s->frames.empty())saveDesign(path,*s);}else{loadDesign(path,*s);s->playing=false;KillTimer(w,1);set(w,IDC_TFT_DELAY,std::to_wstring(s->delay));preview(w,*s);tftEnabled(w,*s);}return TRUE;}
-        if(id>=IDC_TFT_PLAY&&id<=IDC_TFT_FLIP&&id!=IDC_TFT_APPEND&&!s->frames.empty()){
+        if(id==IDC_TFT_CLEAR_DEVICE){
+            if(!confirm(w,L"Borrar imágenes y animaciones almacenadas en la base APEX. El software oficial usa borrado del chip de memoria de pantalla (AC); no hay lectura de respaldo ni garantía comprobada del alcance físico. No es reversible. ¿Continuar?"))return TRUE;
+            s->playing=false;KillTimer(w,1);s->busy=true;tftEnabled(w,*s);set(w,IDC_RESULT,L"Borrado TFT: espera aproximada oficial 55 s tras aceptación. No desconectes la base.");
+            try{s->worker=std::thread([w,s]{try{OperationLock lock;Hid h(Mode::Receiver);Protocol p(h);p.clearTftImages();s->result=L"AC aceptado por la base. Comprueba imágenes, reloj y funcionamiento físicamente.";}catch(const std::exception& e){s->result=L"ERROR: "+widen(e.what());}PostMessageW(w,TftFinished,0,0);});}catch(...){s->busy=false;tftEnabled(w,*s);throw;}return TRUE;
+        }
+        if(id==IDC_TFT_COLOR){static std::array<COLORREF,16> custom{};CHOOSECOLORW cc{};cc.lStructSize=sizeof(cc);cc.hwndOwner=w;cc.rgbResult=s->color;cc.lpCustColors=custom.data();cc.Flags=CC_RGBINIT|CC_FULLOPEN;if(ChooseColorW(&cc))s->color=cc.rgbResult;return TRUE;}
+        if(id==IDC_TFT_NEW){if(!s->frames.empty()&&!confirm(w,L"Crear un diseño nuevo y descartar el borrador local actual?"))return TRUE;s->playing=false;KillTimer(w,1);s->frames.assign(1,TftRgb{});s->index=0;resetHistory(*s);preview(w,*s);tftEnabled(w,*s);set(w,IDC_RESULT,L"Pincel: botón izquierdo. Borrador: botón derecho. Edición local.");return TRUE;}
+        if(id==IDC_TFT_CLEAR_LOCAL||id==IDC_TFT_UNDO||id==IDC_TFT_REDO){if(s->frames.empty())return TRUE;s->playing=false;KillTimer(w,1);auto& frame=s->frames[s->index];if(id==IDC_TFT_CLEAR_LOCAL){rememberFrame(*s);frame.fill(0);}else if(id==IDC_TFT_UNDO&&!s->undo.empty()){s->redo.push_back(frame);frame=s->undo.back();s->undo.pop_back();}else if(id==IDC_TFT_REDO&&!s->redo.empty()){s->undo.push_back(frame);frame=s->redo.back();s->redo.pop_back();}preview(w,*s);tftEnabled(w,*s);return TRUE;}
+        if(id==IDC_TFT_OPEN||id==IDC_TFT_APPEND){wchar_t path[32768]{};OPENFILENAMEW of{};of.lStructSize=sizeof(of);of.hwndOwner=w;of.lpstrFilter=L"Imágenes\0*.png;*.jpg;*.jpeg;*.bmp;*.gif\0Todos\0*.*\0";of.lpstrFile=path;of.nMaxFile=static_cast<DWORD>(std::size(path));of.Flags=OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR;if(!GetOpenFileNameW(&of))return TRUE;unsigned delay=50;auto f=loadImage(path,delay);resetHistory(*s);KillTimer(w,1);s->playing=false;if(id==IDC_TFT_APPEND&&!s->frames.empty()){if(s->frames.size()+f.size()>TftMaxFrames)throw std::runtime_error("Máximo 194 fotogramas.");s->index=static_cast<unsigned>(s->frames.size());s->frames.insert(s->frames.end(),f.begin(),f.end());delay=s->delay;}else{s->frames=std::move(f);s->index=0;}s->delay=delay;set(w,IDC_TFT_DELAY,std::to_wstring(delay));if(s->frames.size()>1){SendDlgItemMessageW(w,IDC_TFT_LAYER,CB_SETCURSEL,0,0);s->playing=true;SetTimer(w,1,delay,nullptr);}preview(w,*s);tftEnabled(w,*s);set(w,IDC_RESULT,L"Vista previa lista. Aún no se escribió en el dispositivo.");return TRUE;}
+        if(id==IDC_TFT_LOAD||id==IDC_TFT_SAVE){const auto path=filePath(w,id==IDC_TFT_SAVE,L"Diseño TFT APEX\0*.ajt\0\0",L"ajt");if(path.empty())return TRUE;if(id==IDC_TFT_SAVE){if(!s->frames.empty())saveDesign(path,*s);}else{loadDesign(path,*s);resetHistory(*s);s->playing=false;KillTimer(w,1);set(w,IDC_TFT_DELAY,std::to_wstring(s->delay));preview(w,*s);tftEnabled(w,*s);}return TRUE;}
+        if((id==IDC_TFT_PLAY||id==IDC_TFT_PREV||id==IDC_TFT_NEXT||id==IDC_TFT_DUP||id==IDC_TFT_REMOVE||id==IDC_TFT_LEFT||id==IDC_TFT_RIGHT||id==IDC_TFT_ROTATE||id==IDC_TFT_FLIP)&&!s->frames.empty()){
             if(id==IDC_TFT_PLAY){s->playing=!s->playing;if(s->playing&&s->frames.size()>1)SetTimer(w,1,s->delay,nullptr);else KillTimer(w,1);return TRUE;}
-            s->playing=false;KillTimer(w,1);auto& f=s->frames;auto& i=s->index;
+            s->playing=false;KillTimer(w,1);if(id==IDC_TFT_ROTATE||id==IDC_TFT_FLIP)rememberFrame(*s);else resetHistory(*s);auto& f=s->frames;auto& i=s->index;
             if(id==IDC_TFT_PREV&&i>0)--i;else if(id==IDC_TFT_NEXT&&i+1<f.size())++i;
             else if(id==IDC_TFT_DUP){if(f.size()>=TftMaxFrames)throw std::runtime_error("Máximo 194 fotogramas.");auto copy=f[i];f.insert(f.begin()+i+1,copy);++i;}
             else if(id==IDC_TFT_REMOVE){f.erase(f.begin()+i);if(i>=f.size())i=f.empty()?0:static_cast<unsigned>(f.size()-1);}
@@ -86,12 +121,13 @@ INT_PTR CALLBACK tftDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     }catch(const std::exception& e){error(w,e);return TRUE;}return FALSE;
 }
 struct MacroState{Mode mode;MacroBytes snapshot{};unsigned slot=0;bool loaded=false;};
-void macroEnabled(HWND w,MacroState& s,bool loaded){s.loaded=loaded;for(int id:{IDC_MACRO_REPEAT,IDC_MACRO_EVENTS,IDC_APPLY,IDC_MACRO_LIST,IDC_MACRO_CODE,IDC_MACRO_DOWN,IDC_MACRO_DELAY,IDC_MACRO_ADD,IDC_MACRO_REMOVE,IDC_MACRO_UP,IDC_MACRO_MOVE_DOWN,IDC_MACRO_SAVE,IDC_MACRO_LOAD})EnableWindow(GetDlgItem(w,id),loaded);}
+void macroEnabled(HWND w,MacroState& s,bool loaded){s.loaded=loaded;for(int id:{IDC_MACRO_REPEAT,IDC_MACRO_EVENTS,IDC_APPLY,IDC_MACRO_LIST,IDC_MACRO_CODE,IDC_MACRO_DOWN,IDC_MACRO_DELAY,IDC_MACRO_ADD,IDC_MACRO_REMOVE,IDC_MACRO_UP,IDC_MACRO_MOVE_DOWN,IDC_MACRO_SAVE,IDC_MACRO_LOAD,IDC_MACRO_CLEAR})EnableWindow(GetDlgItem(w,id),loaded);}
 std::wstring macroText(const MacroDraft& d){std::wostringstream out;for(auto e:d.events)out<<std::uppercase<<std::hex<<std::setw(2)<<std::setfill(L'0')<<e.code<<L' '<<(e.down?L"down":L"up")<<L' '<<std::dec<<e.delay<<L"\r\n";return out.str();}
 MacroDraft draftMacro(HWND w){MacroDraft d;d.repeats=number(text(w,IDC_MACRO_REPEAT),65535);std::wistringstream lines(text(w,IDC_MACRO_EVENTS));std::wstring line;while(std::getline(lines,line)){std::wistringstream row(line);std::wstring key,action,delay,extra;if(!(row>>key))continue;if(!(row>>action>>delay)||row>>extra||key.size()!=2||key.find_first_not_of(L"0123456789abcdefABCDEF")!=std::wstring::npos||(action!=L"down"&&action!=L"up"))throw std::runtime_error("Formato de evento: 04 down 100.");d.events.push_back({static_cast<unsigned>(std::stoul(key,nullptr,16)),action==L"down",number(delay,65535)});}return d;}
 void macroRows(HWND w,const MacroDraft& d){SendDlgItemMessageW(w,IDC_MACRO_LIST,LB_RESETCONTENT,0,0);for(const auto& e:d.events){const auto label=macroText(MacroDraft{0,{e}});SendDlgItemMessageW(w,IDC_MACRO_LIST,LB_ADDSTRING,0,reinterpret_cast<LPARAM>(label.c_str()));}}
 INT_PTR CALLBACK macroDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){auto* s=reinterpret_cast<MacroState*>(GetWindowLongPtrW(w,DWLP_USER));if(msg==WM_INITDIALOG){s=reinterpret_cast<MacroState*>(lp);SetWindowLongPtrW(w,DWLP_USER,lp);preferRoundedCorners(w);items(w,IDC_MACRO_SLOT,MacroSlots);SendDlgItemMessageW(w,IDC_MACRO_EVENTS,EM_SETLIMITTEXT,8192,0);set(w,IDC_MACRO_CODE,L"04");set(w,IDC_MACRO_DELAY,L"100");CheckDlgButton(w,IDC_MACRO_DOWN,BST_CHECKED);macroEnabled(w,*s,false);set(w,IDC_RESULT,L"Selecciona slot y lee antes de editar. USB / 2.4 GHz.");return TRUE;}if(!s)return FALSE;if(msg==WM_CLOSE){EndDialog(w,0);return TRUE;}if(msg!=WM_COMMAND)return FALSE;const int id=LOWORD(wp);if(id==IDCANCEL){EndDialog(w,0);return TRUE;}if(id==IDC_MACRO_SLOT&&HIWORD(wp)==CBN_SELCHANGE){macroEnabled(w,*s,false);set(w,IDC_MACRO_EVENTS,L"");set(w,IDC_MACRO_REPEAT,L"");return TRUE;}
     try{
+    if(id==IDC_MACRO_CLEAR&&s->loaded){set(w,IDC_MACRO_EVENTS,L"");SendDlgItemMessageW(w,IDC_MACRO_LIST,LB_RESETCONTENT,0,0);set(w,IDC_RESULT,L"Borrador local vacío; no se borró el slot del mouse.");return TRUE;}
     if(id==IDC_MACRO_EVENTS&&HIWORD(wp)==EN_CHANGE){try{macroRows(w,draftMacro(w));}catch(const std::exception&){}return TRUE;}
     if(s->loaded&&(id==IDC_MACRO_ADD||id==IDC_MACRO_REMOVE||id==IDC_MACRO_UP||id==IDC_MACRO_MOVE_DOWN||id==IDC_MACRO_SAVE||id==IDC_MACRO_LOAD)){
         auto d=draftMacro(w);auto row=SendDlgItemMessageW(w,IDC_MACRO_LIST,LB_GETCURSEL,0,0);

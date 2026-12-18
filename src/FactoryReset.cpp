@@ -25,6 +25,40 @@ constexpr Block factoryD0{
     0x01,0x00,0xF9,0x01,0x01,0x00,0xF9,0xFF,0x01,0x00,0xF5,0x01,0x01,0x00,0xF5,0xFF
 };
  }
+ButtonAction defaultButtonAction(unsigned slot){
+    if(!writableButtonSlot(slot))throw std::runtime_error("Botón reservado.");
+    ButtonAction a{};std::copy_n(factoryD0.begin()+4*slot,4,a.begin());return a;
+}
+Block buildDpiReset(const Block& current){
+    // Official _l descriptor and Reset all DPIs handler: retain current colors.
+    auto levels=readDpiTable(current);const auto defaults=readDpiTable(factoryDpi);
+    for(unsigned i=0;i<8;++i){levels[i].x=defaults[i].x;levels[i].y=defaults[i].y;}
+    return buildDpiTableWrite(current,current[1],levels,factoryDpi[2]);
+}
+GeneralValues defaultParameters(const Block& current){
+    GeneralValues values{};
+    for(unsigned i=0;i<GeneralFields.size();++i)values[i]=settingValue(GeneralFields[i]==Setting::Profile?current:factoryD3,GeneralFields[i]);
+    return values;
+}
+bool Protocol::resetButton(unsigned profile,const Block& snapshot,unsigned slot){return applyButton(profile,snapshot,slot,defaultButtonAction(slot));}
+bool Protocol::resetDpi(const Block& snapshot,Block* verified){return applyDpiCommand(snapshot,buildDpiReset(snapshot),verified);}
+bool Protocol::resetParameters(const Block& snapshot,Block* verified){
+    // D3 parameters only: retain active profile, report rate and unknown bytes.
+    return applyGeneral(snapshot,defaultParameters(snapshot),verified);
+}
+void Protocol::clearTftImages(){
+    // qpa.setFlashChipErase is the official Clear Screen handler. Only direct
+    // APEX base (Hid Receiver verifies VID/PID/usage), never routed to mouse.
+    readTftVersion();
+    try {
+        send({0xAC,0,0,0,0,0,0,0x53});io.delay(150);
+        const auto ack=receive();
+        if(ack[0]!=0xAC||ack[1]!=0xAA||ack[2]!=0xAA||ack[3]!=0x55||ack[4]!=0x55)
+            throw std::runtime_error("AC sin confirmación AA AA 55 55.");
+        // Official UI waits ~55 s after acceptance. Not device completion proof.
+        io.delay(55000);
+    }catch(const std::exception& e){throw std::runtime_error(std::string("Borrado TFT intentado, resultado no confirmado. No repitas automáticamente. ")+e.what());}
+}
 Block Protocol::factoryReset(){
     // Read-only preflight using the SAME no-FE/F6 path as verification.
     // If it fails, no destructive command has been issued.

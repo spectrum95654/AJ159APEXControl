@@ -67,6 +67,9 @@ Block buildDpiTableWrite(const Block& current,unsigned profile,const DpiTable& l
 Block buildLevelWrite(const Block& current,unsigned profile,unsigned level,unsigned dpi,unsigned rgb,bool select);
 Block buildLevelWriteXY(const Block& current,unsigned profile,unsigned level,unsigned x,unsigned y,unsigned rgb,bool select);
 bool validButtonAction(const ButtonAction& action) noexcept;
+ButtonAction defaultButtonAction(unsigned slot);
+Block buildDpiReset(const Block& current);
+GeneralValues defaultParameters(const Block& current);
 Block buildButtonWrite(unsigned profile,unsigned slot,const std::array<std::uint8_t,4>& action);
 struct StableButtons { Block block{}; unsigned attempts=0; bool consistent=false; };
 class Protocol {
@@ -105,6 +108,10 @@ public:
     bool applyButton(unsigned profile,const Block& snapshot,unsigned slot,const ButtonAction& action);
     // Explicit global reset. No legacy F6/FE routing, no automatic retry.
     Block factoryReset();
+    bool resetButton(unsigned profile,const Block& snapshot,unsigned slot);
+    bool resetDpi(const Block& snapshot,Block* verified=nullptr);
+    bool resetParameters(const Block& snapshot,Block* verified=nullptr);
+    void clearTftImages(); // AC, dedicated base only; acknowledgement is not verification of erased pixels.
     Block firmware();
     Block identity();
     bool applyDpiTable(const Block& snapshot,const DpiTable& levels,unsigned active,Block* verified=nullptr);

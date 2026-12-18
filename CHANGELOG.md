@@ -1,3 +1,12 @@
+## v0.1.24 (experimental)
+
+- Reset individual de botones, reset DPI (conserva RGB) y reset de parámetros D3 conocidos con protección y relectura.
+- Clear Screen oficial de base TFT AC, confirmación explícita y verificación de aceptación; alcance físico no validado.
+- Auditoría opcional de los 20 slots macro antes/después de reset global USB/2.4 GHz.
+- Lienzo TFT editable, color, borrador, limpiar y deshacer/rehacer por fotograma; limpiar borrador macro.
+- Pruebas de regresión y nuevas pruebas simuladas de reset. Sin cambios de encapsulado HID.
+- Pendientes MSVC/hardware, GDIEngine, gestión avanzada de perfiles y grabación de macros.
+
 ## v0.1.23 (experimental)
 
 - Permite reasignar el botón físico izquierdo conservando al menos un botón pulsable con clic izquierdo por perfil.

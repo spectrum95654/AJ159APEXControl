@@ -73,6 +73,7 @@ void dpiEnabled(HWND w,State& s,bool enabled){
     s.loaded=enabled;
     for(unsigned i=0;i<8;++i)dpiRowEnabled(w,i,enabled);
     EnableWindow(GetDlgItem(w,IDC_APPLY),enabled);
+    EnableWindow(GetDlgItem(w,IDC_RESET_DPI),enabled);
 }
 void dpiPopulate(HWND w,State& s){
     s.dpi=readDpiTable(s.block);
@@ -141,6 +142,10 @@ INT_PTR CALLBACK dpiDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     if(id>=IDC_DPI_RGB_BASE&&id<IDC_DPI_RGB_BASE+8){
         try{chooseDpiColor(w,*s,static_cast<unsigned>(id-IDC_DPI_RGB_BASE));}catch(const std::exception& e){set(w,IDC_RESULT,L"ERROR: "+widen(e.what()));}return TRUE;
     }
+    if(id==IDC_RESET_DPI){
+        if(MessageBoxW(w,L"Restaurar los ocho niveles DPI y el nivel activo del perfil actual. Se conservan colores, botones y parámetros. ¿Continuar?",L"Restaurar DPI",MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)!=IDYES)return TRUE;
+        try{WaitCursor cursor;OperationLock lock;Hid h(s->mode);Protocol p(h);Block verified{};const bool changed=p.resetDpi(s->block,&verified);s->block=verified;dpiPopulate(w,*s);set(w,IDC_RESULT,changed?L"DPI restaurados y verificados.":L"DPI ya restaurados; sin escritura.");}catch(const std::exception& e){dpiEnabled(w,*s,false);set(w,IDC_RESULT,L"ERROR: "+widen(e.what())+L". Vuelve a leer.");}return TRUE;
+    }
     if(id!=IDC_APPLY)return FALSE;
     DpiTable values{};unsigned active=8;
     try{values=dpiDraft(w,*s,active);buildDpiTableWrite(s->block,s->profile,values,active);}
@@ -171,11 +176,11 @@ void buttonPopulate(HWND w,const State& s){
     if(!s.loaded)return;
     const auto slot=ApexButtonSlots[index(w,IDC_ITEM,static_cast<unsigned>(ApexButtonSlots.size()))];
     ButtonAction a{};std::copy_n(s.block.begin()+4*slot,4,a.begin());set(w,IDC_VALUE,actionText(a));
-    for(int id:{IDC_ACTION,IDC_VALUE,IDC_APPLY,IDC_KEY_COMBO1,IDC_KEY_COMBO2,IDC_KEY_COMBO3,IDC_KEY_CAPTURE,IDC_KEY_APPLY,IDC_RAPID_INTERVAL,IDC_RAPID_COUNT,IDC_RAPID_APPLY})EnableWindow(GetDlgItem(w,id),writableButtonSlot(slot));
+    for(int id:{IDC_ACTION,IDC_VALUE,IDC_APPLY,IDC_KEY_COMBO1,IDC_KEY_COMBO2,IDC_KEY_COMBO3,IDC_KEY_CAPTURE,IDC_KEY_APPLY,IDC_RAPID_INTERVAL,IDC_RAPID_COUNT,IDC_RAPID_APPLY,IDC_RESET_BUTTON})EnableWindow(GetDlgItem(w,id),writableButtonSlot(slot));
     unsigned preset=0;for(unsigned j=1;j<presetCount+macroActionCount;++j)if(a==presetAction(j)){preset=j;break;}
     select(w,IDC_ACTION,preset);SendDlgItemMessageW(w,IDC_BUTTON_MATRIX,LB_SETCURSEL,index(w,IDC_ITEM,7),0);
 }
-void buttonsEnabled(HWND w,State& s,bool enabled){s.loaded=enabled;for(int id:{IDC_ITEM,IDC_ACTION,IDC_VALUE,IDC_APPLY,IDC_BUTTON_MATRIX,IDC_KEY_COMBO1,IDC_KEY_COMBO2,IDC_KEY_COMBO3,IDC_KEY_CAPTURE,IDC_KEY_APPLY,IDC_RAPID_INTERVAL,IDC_RAPID_COUNT,IDC_RAPID_APPLY})EnableWindow(GetDlgItem(w,id),enabled);}
+void buttonsEnabled(HWND w,State& s,bool enabled){s.loaded=enabled;for(int id:{IDC_ITEM,IDC_ACTION,IDC_VALUE,IDC_APPLY,IDC_BUTTON_MATRIX,IDC_KEY_COMBO1,IDC_KEY_COMBO2,IDC_KEY_COMBO3,IDC_KEY_CAPTURE,IDC_KEY_APPLY,IDC_RAPID_INTERVAL,IDC_RAPID_COUNT,IDC_RAPID_APPLY,IDC_RESET_BUTTON})EnableWindow(GetDlgItem(w,id),enabled);}
 INT_PTR CALLBACK buttonDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     auto* s=reinterpret_cast<State*>(GetWindowLongPtrW(w,DWLP_USER));
     if(msg==WM_INITDIALOG){
@@ -203,8 +208,8 @@ INT_PTR CALLBACK buttonDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         }
         if(id==IDC_ITEM&&notify==CBN_SELCHANGE){buttonPopulate(w,*s);return TRUE;}
         if(id==IDC_ACTION&&notify==CBN_SELCHANGE&&s->loaded){const auto i=index(w,IDC_ACTION,presetCount+macroActionCount);if(i)set(w,IDC_VALUE,actionText(presetAction(i)));return TRUE;}
-        if(id!=IDC_READ&&id!=IDC_APPLY)return FALSE;
-        if(id==IDC_APPLY&&!s->loaded)return TRUE;
+        if(id!=IDC_READ&&id!=IDC_APPLY&&id!=IDC_RESET_BUTTON)return FALSE;
+        if(id!=IDC_READ&&!s->loaded)return TRUE;
         WaitCursor cursor;OperationLock lock;Hid h(s->mode);Protocol p(h);
         if(id==IDC_READ){
             buttonsEnabled(w,*s,false);const auto d3=p.readBlock();s->profile=d3[8];const auto b=p.readStableButtons(s->profile);
@@ -213,7 +218,8 @@ INT_PTR CALLBACK buttonDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         }
         const auto slot=ApexButtonSlots[index(w,IDC_ITEM,static_cast<unsigned>(ApexButtonSlots.size()))];
         if(!writableButtonSlot(slot))return TRUE;
-        const auto action=parseAction(w);
+        if(id==IDC_RESET_BUTTON&&MessageBoxW(w,L"Restaurar solamente el botón seleccionado en el perfil actual. ¿Continuar?",L"Restaurar botón",MB_YESNO|MB_DEFBUTTON2)!=IDYES)return TRUE;
+        const auto action=id==IDC_RESET_BUTTON?defaultButtonAction(slot):parseAction(w);
         auto expected=s->block;std::copy(action.begin(),action.end(),expected.begin()+4*slot);
         if(expected!=s->block&&!hasUsableLeftClick(expected)){
             set(w,IDC_RESULT,L"Conserva al menos un botón pulsable con clic izquierdo. Asígnalo a otro botón primero.");return TRUE;
@@ -222,14 +228,14 @@ INT_PTR CALLBACK buttonDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         if((slot==14||slot==15)&&MessageBoxW(w,L"La reasignación de la rueda se ha identificado en el software oficial, pero falta validarla físicamente. ¿Aplicar?",L"Confirmación",MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)!=IDYES)return TRUE;
         if((action[0]==9||action[0]==0x0A)&&s->mode==Mode::Bluetooth)throw std::runtime_error("Esta asignación experimental aún no está habilitada por BLE.");
         if((action[0]==9||action[0]==0x0A)&&MessageBoxW(w,L"Asignación experimental. Para macros, configura primero el contenido del slot. ¿Continuar?",L"Confirmación",MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)!=IDYES)return TRUE;
-        const bool changed=p.applyButton(s->profile,s->block,slot,action);
+        const bool changed=id==IDC_RESET_BUTTON?p.resetButton(s->profile,s->block,slot):p.applyButton(s->profile,s->block,slot,action);
         buttonsEnabled(w,*s,false);set(w,IDC_RESULT,changed?L"VERIFICADO por relectura. Pulsa Leer dispositivo antes de otra escritura.":L"Sin cambios. Pulsa Leer dispositivo.");return TRUE;
     }catch(const std::exception& e){buttonsEnabled(w,*s,false);set(w,IDC_RESULT,L"ERROR: "+widen(e.what())+L"\r\nVuelve a leer antes de escribir.");return TRUE;}
 }
 // Native controls represent the same ten D3 fields as the protocol.
 constexpr int generalIds[]={IDC_GEN_DEBOUNCE,IDC_GEN_PROFILE,IDC_GEN_SCROLL,IDC_GEN_RIPPLE,IDC_GEN_LOD,IDC_GEN_STRAIGHT,IDC_GEN_SLEEP_BT,IDC_GEN_SLEEP_RF,IDC_GEN_DOUBLE,IDC_GEN_BTNWHEEL};
 void generalEnabled(HWND w,State& s,bool enabled){
-    s.loaded=enabled;for(int id:{IDC_GEN_EXPORT,IDC_GEN_IMPORT})EnableWindow(GetDlgItem(w,id),enabled);
+    s.loaded=enabled;for(int id:{IDC_GEN_EXPORT,IDC_GEN_IMPORT,IDC_RESET_PARAMETERS})EnableWindow(GetDlgItem(w,id),enabled);
     for(int id:generalIds)EnableWindow(GetDlgItem(w,id),enabled);
     EnableWindow(GetDlgItem(w,IDC_APPLY),enabled);
 }
@@ -328,6 +334,11 @@ INT_PTR CALLBACK generalDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     if(msg!=WM_COMMAND)return FALSE;
     const int id=LOWORD(wp);if(id==IDCANCEL){EndDialog(w,0);return TRUE;}
     if(id==IDC_GEN_EXPORT||id==IDC_GEN_IMPORT){if(!s->loaded)return TRUE;try{auto path=parameterPath(w,id==IDC_GEN_EXPORT);if(path.empty())return TRUE;if(id==IDC_GEN_EXPORT){auto v=generalValues(w,*s);buildGeneralWrite(s->block,v);std::ofstream f(std::filesystem::path(path),std::ios::trunc);f<<"AJAPEX-PARAMETERS-1\n";for(auto n:v)f<<n<<'\n';if(!f)throw std::runtime_error("No se pudo exportar.");set(w,IDC_RESULT,L"Parámetros exportados. No incluye DPI, botones ni macros.");}else{std::ifstream f{std::filesystem::path(path)};std::string header;std::getline(f,header);if(header!="AJAPEX-PARAMETERS-1")throw std::runtime_error("Archivo de parámetros inválido.");GeneralValues v{};for(auto& n:v)if(!(f>>n))throw std::runtime_error("Archivo incompleto.");std::string extra;if(f>>extra)throw std::runtime_error("Datos adicionales inesperados.");v[1]=settingValue(s->block,Setting::Profile);selectOption(w,IDC_GEN_PROFILE,v[1]);stageParameters(w,*s,v);set(w,IDC_RESULT,L"Importado al editor. Revisa y pulsa Aplicar cambios para guardar en el perfil actual.");}}catch(const std::exception& e){set(w,IDC_RESULT,L"ERROR: "+widen(e.what()));}return TRUE;}
+    if(id==IDC_RESET_PARAMETERS){
+        if(!s->loaded)return TRUE;
+        if(MessageBoxW(w,L"Restaurar parámetros D3 conocidos a los valores de fábrica capturados. Se conservan frecuencia, perfil activo, DPI, botones y macros. ¿Continuar?",L"Restaurar parámetros",MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)!=IDYES)return TRUE;
+        try{WaitCursor cursor;OperationLock lock;Hid h(s->mode);Protocol p(h);Block verified{};const bool changed=p.resetParameters(s->block,&verified);s->block=verified;generalPopulate(w,*s);set(w,IDC_RESULT,changed?L"Parámetros restaurados y verificados.":L"Sin cambios.");}catch(const std::exception& e){generalEnabled(w,*s,false);set(w,IDC_RESULT,L"ERROR: "+widen(e.what())+L". Vuelve a leer.");}return TRUE;
+    }
     if(id!=IDC_READ&&id!=IDC_APPLY)return FALSE;
     if(id==IDC_APPLY&&!s->loaded)return TRUE;
     GeneralValues draft{};

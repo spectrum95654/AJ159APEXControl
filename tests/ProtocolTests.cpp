@@ -387,6 +387,39 @@ const Block factoryD0{
     0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
     0x01,0x00,0xF9,0x01,0x01,0x00,0xF9,0xFF,0x01,0x00,0xF5,0x01,0x01,0x00,0xF5,0xFF
 };
+    // Partial reset matches official DPI defaults and preserves custom colors,
+    // the observed layout header and non-target D3 fields.
+    auto customDpi=factoryDpi;customDpi[1]=3;customDpi[2]=6;customDpi[3]=8;
+    customDpi[20]=0x20;customDpi[21]=0x03;customDpi[36]=0x20;customDpi[37]=0x03;customDpi[40]=0x42;customDpi[4]=0x99;
+    const auto dpiReset=buildDpiReset(customDpi);
+    require(dpiReset[0]==0x54&&dpiReset[1]==3&&dpiReset[2]==1&&dpiReset[3]==8&&dpiReset[4]==0x99,"DPI reset preserves profile/layout");
+    require(std::equal(dpiReset.begin()+8,dpiReset.begin()+40,factoryDpi.begin()+8)&&std::equal(dpiReset.begin()+40,dpiReset.end(),customDpi.begin()+40),"DPI reset values only, preserve RGB");
+    for(auto slot:ApexButtonSlots){auto action=defaultButtonAction(slot);require(std::equal(action.begin(),action.end(),factoryD0.begin()+4*slot),"default action for all seven controls");}
+    rejects([&]{defaultButtonAction(5);});rejects([&]{defaultButtonAction(16);});
+    for(auto mode:{Mode::Receiver,Mode::Cable,Mode::Bluetooth}){
+        Mock m;m.connection=mode;Protocol p(m);auto reply=[&](const Block& b){if(mode==Mode::Receiver)m.read(b);else m.replies.push_back(pack(b));};
+        auto config=factoryD3;config[8]=3;config[9]=mode==Mode::Bluetooth?0xEE:mode==Mode::Receiver?0x81:0x02;config[10]=5;config[14]=77;config[15]=9;config[16]=12;config[12]=0x84;config[0x34]=2;config[0x35]=1;config[0x28]=120;config[0x2C]=60;config[0x3D]=0xAB;
+        auto command=buildGeneralWrite(config,defaultParameters(config));auto after=command;after[0]=0xD3;after[7]=0x2C;
+        require(command[8]==3&&command[9]==config[9]&&command[12]==0x80&&command[0x3D]==0xAB,"reset parameters preserve profile, rate and reserved bits");
+        require(command[10]==2&&command[14]==12&&command[15]==1&&command[16]==1&&command[0x28]==20&&command[0x2C]==20,"reset known D3 values");
+        reply(config);if(mode==Mode::Receiver)m.ready(false);reply(after);Block verified{};require(p.resetParameters(config,&verified)&&verified==after,"reset D3 verified");
+        reply(after);require(!p.resetParameters(after,&verified),"reset D3 no-op");
+        reply(after);rejects([&]{p.resetParameters(config);});
+        auto d4after=dpiReset;d4after[0]=0xD4;reply(after);reply(customDpi);reply(after);if(mode==Mode::Receiver)m.ready(false);reply(d4after);reply(after);
+        require(p.resetDpi(customDpi,&verified)&&verified==d4after,"reset DPI verified");
+        reply(after);reply(d4after);require(!p.resetDpi(d4after,&verified),"reset DPI no-op");
+        reply(after);reply(d4after);rejects([&]{p.resetDpi(customDpi);});
+        for(auto slot:ApexButtonSlots){auto changed=factoryD0;if(slot==0){std::copy_n(factoryD0.begin(),4,changed.begin()+4);}const ButtonAction a{3,0,0xE2,0};std::copy(a.begin(),a.end(),changed.begin()+4*slot);auto restored=changed;auto def=defaultButtonAction(slot);std::copy(def.begin(),def.end(),restored.begin()+4*slot);
+            reply(after);reply(changed);reply(changed);reply(after);if(mode==Mode::Receiver)m.ready(false);reply(restored);reply(restored);reply(after);require(p.resetButton(3,changed,slot),"reset each physical control");
+            reply(after);reply(restored);reply(restored);require(!p.resetButton(3,restored,slot),"reset button no-op");}
+        require(m.replies.empty()&&std::count_if(m.sent.begin(),m.sent.end(),[](const Report& r){return r[1]==0x53;})==1&&std::count_if(m.sent.begin(),m.sent.end(),[](const Report& r){return r[1]==0x54;})==1&&std::count_if(m.sent.begin(),m.sent.end(),[](const Report& r){return r[1]==0x50;})==7,"partial resets single verified writes");
+        require(std::none_of(m.sent.begin(),m.sent.end(),[](const Report& r){return r[1]==2||r[1]==0xAC;}),"partial reset never factory resets or erases TFT");
+    }
+    {const Block ad{0xAD,1,0,2,0};const auto erase=pack(Block{0xAC,0,0,0,0,0,0,0x53});
+        Mock m;m.replies.push_back(pack(ad));m.replies.push_back(pack(Block{0xAC,0xAA,0xAA,0x55,0x55}));Protocol p(m);p.clearTftImages();require(m.sent.size()==2&&m.sent[1]==erase&&m.delays.back()==55000,"official TFT clear exact ACK and wait");
+        Mock fail;fail.replies.push_back(pack(ad));fail.replies.push_back(erase);Protocol q(fail);rejects([&]{q.clearTftImages();});require(fail.sent.size()==2&&fail.sent[1]==erase,"bad clear ACK no retry");
+        Mock pre;pre.replies.push_back(pack(Block{0xAD}));Protocol r(pre);rejects([&]{r.clearTftImages();});require(pre.sent.size()==1,"TFT preflight fails before erase");
+        for(auto mode:{Mode::Cable,Mode::Bluetooth}){Mock wrong;wrong.connection=mode;Protocol w(wrong);rejects([&]{w.clearTftImages();});require(wrong.sent.empty(),"no mouse erase");}}
     const auto resetPacket=pack(Block{0x02,0,0,0,0,0,0,0xFD});
     const auto resetBt=packBluetooth(resetPacket);
     require(resetBt[0]==6&&resetBt[1]==0x55&&resetBt[2]==2&&resetBt[9]==0xFD&&std::all_of(resetBt.begin()+10,resetBt.end(),[](auto x){return x==0;}),"exact BLE reset frame");

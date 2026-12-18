@@ -36,6 +36,16 @@
 #define IDC_KEY_CAPTURE 238
 #define IDC_GEN_EXPORT 239
 #define IDC_GEN_IMPORT 240
+#define IDC_RESET_BUTTON 241
+#define IDC_RESET_DPI 242
+#define IDC_RESET_PARAMETERS 243
+#define IDC_TFT_CLEAR_DEVICE 434
+#define IDC_TFT_CLEAR_LOCAL 435
+#define IDC_TFT_NEW 436
+#define IDC_TFT_COLOR 437
+#define IDC_TFT_UNDO 438
+#define IDC_TFT_REDO 439
+#define IDC_MACRO_CLEAR 440
 
 // Eight consecutive IDs per column in the DPI editor.
 #define IDC_DPI_ENABLED_BASE 300
