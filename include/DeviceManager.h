@@ -21,13 +21,14 @@ struct Devices {
     std::optional<unsigned> battery; // from the successful availability probe
     std::optional<int> rate; // decoded from the existing D3 availability probe
     std::optional<unsigned> lod;
+    std::optional<unsigned> profile;
     std::optional<DpiAxes> dpi;
     bool ambiguous=false;
     bool base() const noexcept { return count[0]==1; }
 };
 // Portable policy; the caller supplies a bounded read-only availability probe.
 template<class ProbeFn> void chooseDevice(Devices& devices,ProbeFn&& available){
-    devices.active.reset();devices.battery.reset();devices.rate.reset();devices.lod.reset();devices.dpi.reset();devices.ambiguous=false;
+    devices.active.reset();devices.battery.reset();devices.rate.reset();devices.lod.reset();devices.profile.reset();devices.dpi.reset();devices.ambiguous=false;
     for(auto n:devices.count)if(n>1){devices.ambiguous=true;return;}
     for(auto mode:{Mode::Cable,Mode::Receiver,Mode::Bluetooth}){
         if(devices.count[static_cast<unsigned>(mode)]==1&&available(mode)){devices.active=mode;return;}

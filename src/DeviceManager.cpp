@@ -6,6 +6,7 @@ namespace {
 void configSummary(Protocol& p,Mode mode,Devices& result,const Block& d3,bool details){
     if(supportsRate(mode)){try{const auto rate=decode(d3);if(supportsRate(mode,rate))result.rate=rate;}catch(const std::exception&){}}
     result.lod=activeLod(d3);
+    if(d3[0]==0xD3&&d3[8]<8)result.profile=d3[8];
     if(details){try{result.dpi=activeDpi(p.readProbe(Probe::Dpi,d3[8]),d3[8]);}catch(const std::exception&){}}
 }
 }

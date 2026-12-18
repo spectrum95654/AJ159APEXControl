@@ -2,7 +2,7 @@
 
 **Configurador independiente para el mouse AJAZZ AJ159 APEX.**
 
-Windows 10/11 x64 · C++17 y Win32 nativo · Español · **v0.1.24 (experimental)**
+Windows 10/11 x64 · C++17 y Win32 nativo · Español · **v0.2.0 (migración gráfica preliminar)**
 
 Desarrollado por **Abel Elias Ledo Amachi (By Abel Ledo)** — **Spectrum Engineer Technologies**.
 
@@ -24,6 +24,14 @@ Permite leer y modificar la configuración del mouse mediante HID, sin instalar 
 La tabla describe el alcance del código, no una certificación de todas las operaciones físicas. La batería puede reflejar la última respuesta válida. La frecuencia es el valor almacenado, no una medición de la tasa de sondeo real. En Bluetooth se oculta el selector de frecuencia; por USB se oculta la batería.
 
 El reloj de la base TFT es independiente del transporte del mouse.
+
+## Novedades de la v0.2.0
+
+- Diseño A: seis apartados superiores, encabezado de GDIEngine, temas claro/oscuro, transporte y perfil visibles.
+- Editores de botones, DPI, parámetros, macros y TFT embebidos en la ventana; desplazamiento para conservar todos los controles de v0.1.24. No es todavía un rediseño píxel a píxel de las páginas.
+- `GDIEngine.lib` se compila desde `spectrum95654/GDIEngine`, rama `main`, y se enlaza estáticamente; no se distribuye una DLL del motor. Los módulos de Studio y las pruebas de desarrollo no se incluyen en el binario.
+- Tema guardado en `%LOCALAPPDATA%\GDIEngineApps\AJ159APEXControl\settings.ini`. El núcleo HID, macros, reset y TFT de v0.1.24 no cambia.
+- Quedan por validar MSVC/Windows, disposición a 100 % DPI, transporte físico y consumo. Las listas, cuadros multilínea, captura de atajos, diálogos de archivo y el instalador aún usan elementos Win32.
 
 ## Novedades de la v0.1.24
 
@@ -74,7 +82,7 @@ Consulta [AUDITORIA_V0.1.20.md](docs/AUDITORIA_V0.1.20.md) para evidencia, lími
 - Suspensión normal Bluetooth/2.4 GHz: desactivada, 20 segundos (observado) y 1–60 minutos.
 - Botón Información TFT y comando `--tft-info`: consulta AD directa a la base, incluso sin mouse conectado. Versiones TFT/flash en formato entero bruto.
 - Diagnóstico D3 ampliado con campos recuperados; no habilita escrituras sobre funciones no confirmadas para este modelo.
-- Módulo experimental `TftImage` de construcción de paquetes RGB565, solo fuera de línea, sin transmisión ni interfaz de carga aún.
+- Módulo `TftImage` de construcción y transferencia de paquetes RGB565, con editor desde v0.1.20; el usuario confirmó funcionamiento general de TFT en v0.1.24.
 - Sin actualización de firmware, borrado de flash, servicios adicionales ni cambios en la automatización del reloj o el flujo de compilación.
 
 Los límites nuevos y la consulta AD están pendientes de pruebas físicas. Consulta [AUDITORIA_AJAZZ_2.1.94.md](docs/AUDITORIA_AJAZZ_2.1.94.md).
@@ -87,8 +95,8 @@ Los binarios se generan mediante GitHub Actions y se publican en la sección **R
 
 | Paquete | Uso |
 |---|---|
-| `AJ159APEXControl_v0.1.24_Portable_x64.zip` | Extraer y ejecutar `AJ159APEXControl.exe`. No registra tareas por defecto. |
-| `AJ159APEXControl_v0.1.24_Setup_x64.exe` | Instalar, actualizar o desinstalar en Archivos de programa. Habilita la tarea de sincronización para la cuenta del escritorio. |
+| `AJ159APEXControl_v0.2.0_Portable_x64.zip` | Extraer y ejecutar `AJ159APEXControl.exe`. No registra tareas por defecto. |
+| `AJ159APEXControl_v0.2.0_Setup_x64.exe` | Instalar, actualizar o desinstalar en Archivos de programa. Habilita la tarea de sincronización para la cuenta del escritorio. |
 | `SHA256SUMS.txt` | Verificar la integridad de los paquetes. |
 
 El instalador nativo utiliza `%ProgramFiles%\AJ159APEXControl` (normalmente `C:\Program Files\AJ159APEXControl`). Crea accesos directos en el escritorio público y en el menú Inicio común, registra la desinstalación para el equipo y muestra la ruta al terminar. Solo el instalador y el desinstalador requieren elevación UAC; el configurador y la tarea de reloj se ejecutan con permisos normales.
@@ -182,13 +190,16 @@ El panel de diagnóstico enumera interfaces HID, permite leer bloques, comparar 
 
 ## Compilar
 
-Requisitos: Visual Studio 2022 / Build Tools con MSVC, Windows SDK y CMake 3.20 o superior. Solo Windows x64 (AMD64), runtime C++ estático.
+Requisitos: Visual Studio 2022 / Build Tools con MSVC, Windows SDK y CMake 3.21 o superior. Solo Windows x64 (AMD64), runtime C++ estático.
 
 ```cmd
+git clone --branch main --single-branch https://github.com/spectrum95654/GDIEngine.git external/GDIEngine
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release --parallel
 ctest --test-dir build -C Release --output-on-failure
 ```
+
+Para usar un checkout local del motor, configura con `-DGDI_ENGINE_SOURCE_DIR="D:/ruta/GDIEngine"`. GitHub Actions obtiene `main` y registra el SHA exacto en `gdiengine-commit.txt` del paquete portable. Si el repositorio del motor es privado, crea el secreto de Actions `GDIENGINE_TOKEN` con permiso de lectura de Contents sobre GDIEngine. No guardes el token en el código.
 
 El ejecutable y el instalador se generan en `build/Release/`. El instalador integra el ejecutable de esa configuración. En GitHub, **Actions → Build AJ159APEXControl x64 → Run workflow** genera un artefacto con los dos paquetes y sus hashes si pasan la compilación y las pruebas.
 

@@ -24,6 +24,21 @@ jobs:
       commit: ${{ steps.version.outputs.commit }}
     steps:
       - uses: actions/checkout@v5
+      - name: Checkout GDIEngine main
+        uses: actions/checkout@v5
+        with:
+          repository: spectrum95654/GDIEngine
+          ref: main
+          path: external/GDIEngine
+          token: ${{ secrets.GDIENGINE_TOKEN || github.token }}
+          persist-credentials: false
+      - name: Record GDIEngine revision
+        shell: pwsh
+        run: |
+          $engine = (git -C external/GDIEngine rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $engine -notmatch '^[0-9a-f]{40}$') { throw 'Invalid GDIEngine commit' }
+          "GDIEngine main: $engine" >> $env:GITHUB_STEP_SUMMARY
+          $engine | Set-Content gdiengine-commit.txt -Encoding ascii
       - name: Configure MSVC x64
         run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
       - name: Read project version
@@ -50,7 +65,7 @@ jobs:
           $version = '${{ steps.version.outputs.version }}'
           New-Item -ItemType Directory -Path dist,portable -Force | Out-Null
           Copy-Item build/Release/AJ159APEXControl.exe portable/
-          Copy-Item README.md,CHANGELOG.md portable/
+          Copy-Item README.md,CHANGELOG.md,gdiengine-commit.txt portable/
           Copy-Item docs portable/ -Recurse
           $hash = (Get-FileHash portable/AJ159APEXControl.exe -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  AJ159APEXControl.exe" | Set-Content portable/SHA256SUMS.txt -Encoding ascii

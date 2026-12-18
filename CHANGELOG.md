@@ -1,3 +1,12 @@
+## v0.2.0 — Diseño A, migración gráfica preliminar
+
+- Dependencia estática de GDIEngine `main` mediante CMake y GitHub Actions; SHA del motor registrado en el portable.
+- Encabezado real, navegación de seis apartados, páginas embebidas, tema persistente, selector de perfil y transporte, controles y selector de colores del motor.
+- Conservación íntegra de los archivos del núcleo HID, restauración y paquetes TFT/macros de v0.1.24. Los editores conservan su lógica y se integran en un viewport con desplazamiento.
+- Cierre y navegación bloqueados durante una transferencia/borrado TFT. Los editores del mouse se invalidan si cambia el transporte o perfil observado.
+- Pendiente: compilación MSVC, verificación física y visual, ajuste final de páginas, listas y captura de teclas, grabación de macros, bibliotecas, perfiles avanzados y exportación PNG/GIF.
+
+
 ## v0.1.24 (experimental)
 
 - Reset individual de botones, reset DPI (conserva RGB) y reset de parámetros D3 conocidos con protección y relectura.
