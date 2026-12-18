@@ -2,7 +2,7 @@
 
 **Configurador independiente para el mouse AJAZZ AJ159 APEX.**
 
-Windows 10/11 x64 · C++17 y Win32 nativo · Español · **v0.1.18 (experimental)**
+Windows 10/11 x64 · C++17 y Win32 nativo · Español · **v0.1.20 (experimental)**
 
 Desarrollado por **Abel Elias Ledo Amachi (By Abel Ledo)** — **Spectrum Engineer Technologies**.
 
@@ -25,14 +25,28 @@ La tabla describe el alcance del código, no una certificación de todas las ope
 
 El reloj de la base TFT es independiente del transporte del mouse.
 
-## Novedades de la v0.1.18
+## Novedades de la v0.1.20
 
-- Estilos visuales de Windows mediante Common Controls v6, con manifiesto integrado en el ejecutable y el instalador.
-- Preferencia de esquinas redondeadas mediante DWM en la ventana principal, los editores y el instalador. Windows 11 decide el aspecto final; Windows 10 conserva su marco nativo.
-- Fuente de mensajes del sistema en la ventana principal y el instalador, encabezado seminegrita y pequeños ajustes de espaciado. Los editores mantienen Segoe UI y el diagnóstico conserva su fuente monoespaciada.
-- Se conservan la tabla DPI editable de ocho niveles, las escrituras agrupadas D3/D4 y las restricciones por transporte. No se modifica el protocolo HID.
-- Sin renderizado personalizado, animaciones, transparencias, nuevos procesos ni frameworks. El aspecto de los controles depende del tema de Windows.
-- `build.yml` sin cambios: la versión procede de CMake.
+- Suspensión editable con teclado en segundos: 0, 20 o múltiplos de 60 hasta 3600. Los valores existentes desconocidos se conservan si no se modifican. La validación del borrador no realiza I/O.
+- Personalizar TFT: importación BMP/JPEG/PNG/GIF mediante GDI+ de Windows, ajuste proporcional a 128 × 128, vista previa GDI y cinco capas para imagen estática. GIF con intervalo uniforme editable (1–255 ms), máximo local conservador de 20 fotogramas, capa 1. Transferencia experimental A5/25 con confirmación, un único hilo temporal y exclusión HID. No existe lectura de respaldo de imágenes; comprobar físicamente el resultado.
+- Macros internas: 20 slots declarados, editor textual de códigos HID, pulsación/liberación y retardo; lectura doble y escritura con relectura experimental por USB/2.4 GHz. Movimientos y otros eventos desconocidos se preservan sin editar; no se escribe una macro vacía. Asignación desde Editar botones, con tres modos de repetición.
+- Cuenta regresiva 1–99 s y asignación a botón, experimental sin relectura. BLE no habilitado para estas nuevas funciones.
+- Nuevas acciones multimedia, navegador y aplicaciones. Se conserva la protección del clic izquierdo y el método de escritura D0 anterior.
+- Sin cambios en firmware, automatización de reloj, instalador ni workflow. No se integró GDIEngine en esta revisión; el decodificador usa una biblioteca del sistema, no una dependencia redistribuible externa.
+
+Consulta [AUDITORIA_V0.1.20.md](docs/AUDITORIA_V0.1.20.md) para evidencia, límites y pruebas. Esta versión no está validada físicamente ni compilada con MSVC en el entorno de desarrollo.
+
+## Novedades de la v0.1.19 (histórico)
+
+- Contraste de la ingeniería inversa existente con los descriptores AJ159 APEX del configurador oficial 2.1.94.
+- DPI 50–42000 en pasos de 50; ocho niveles y ejes independientes conservados.
+- Suspensión normal Bluetooth/2.4 GHz: desactivada, 20 segundos (observado) y 1–60 minutos.
+- Botón Información TFT y comando `--tft-info`: consulta AD directa a la base, incluso sin mouse conectado. Versiones TFT/flash en formato entero bruto.
+- Diagnóstico D3 ampliado con campos recuperados; no habilita escrituras sobre funciones no confirmadas para este modelo.
+- Módulo experimental `TftImage` de construcción de paquetes RGB565, solo fuera de línea, sin transmisión ni interfaz de carga aún.
+- Sin actualización de firmware, borrado de flash, servicios adicionales ni cambios en la automatización del reloj o el flujo de compilación.
+
+Los límites nuevos y la consulta AD están pendientes de pruebas físicas. Consulta [AUDITORIA_AJAZZ_2.1.94.md](docs/AUDITORIA_AJAZZ_2.1.94.md).
 
 Consulta [CHANGELOG.md](CHANGELOG.md) para el historial completo.
 
@@ -42,8 +56,8 @@ Los binarios se generan mediante GitHub Actions y se publican en la sección **R
 
 | Paquete | Uso |
 |---|---|
-| `AJ159APEXControl_v0.1.18_Portable_x64.zip` | Extraer y ejecutar `AJ159APEXControl.exe`. No registra tareas por defecto. |
-| `AJ159APEXControl_v0.1.18_Setup_x64.exe` | Instalar, actualizar o desinstalar en Archivos de programa. Habilita la tarea de sincronización para la cuenta del escritorio. |
+| `AJ159APEXControl_v0.1.20_Portable_x64.zip` | Extraer y ejecutar `AJ159APEXControl.exe`. No registra tareas por defecto. |
+| `AJ159APEXControl_v0.1.20_Setup_x64.exe` | Instalar, actualizar o desinstalar en Archivos de programa. Habilita la tarea de sincronización para la cuenta del escritorio. |
 | `SHA256SUMS.txt` | Verificar la integridad de los paquetes. |
 
 El instalador nativo utiliza `%ProgramFiles%\AJ159APEXControl` (normalmente `C:\Program Files\AJ159APEXControl`). Crea accesos directos en el escritorio público y en el menú Inicio común, registra la desinstalación para el equipo y muestra la ruta al terminar. Solo el instalador y el desinstalador requieren elevación UAC; el configurador y la tarea de reloj se ejecutan con permisos normales.
@@ -66,7 +80,7 @@ La frecuencia almacenada se selecciona automáticamente al abrir la aplicación 
 
 ### DPI y colores
 
-La tabla presenta los ocho niveles simultáneamente. Modifica directamente los campos numéricos DPI X y DPI Y de cada fila; no existe un formulario de edición separado. El rango conservador es 400–12800 DPI, en pasos de 50; no representa los límites máximos del sensor. Un valor existente fuera del rango se conserva si no cambia.
+La tabla presenta los ocho niveles simultáneamente. Modifica directamente los campos numéricos DPI X y DPI Y de cada fila; no existe un formulario de edición separado. El descriptor oficial APEX declara 50–42000 DPI, en pasos de 50. Los nuevos extremos aún requieren validación física. Un valor existente fuera del rango se conserva si no cambia.
 
 - **Habilitado**: marca o desmarca la casilla. Un nivel deshabilitado se escribe como `0/0`. Los valores pendientes se mantienen al volver a marcar la casilla antes de aplicar; si el nivel ya estaba deshabilitado en el dispositivo, introduce valores no nulos.
 - **Activo**: marca exactamente un nivel habilitado. Si deshabilitas el activo, elige otro antes de aplicar. No se permite guardar una tabla sin un nivel activo válido.
@@ -77,7 +91,7 @@ La tabla presenta los ocho niveles simultáneamente. Modifica directamente los c
 
 ### General / perfiles
 
-Los ajustes se leen al abrir y se muestran juntos. Debounce y Scroll Emulation usan deslizadores, los perfiles, LOD y suspensión usan listas y las correcciones usan casillas. Pulsa **Aplicar cambios** para validar y escribir conjuntamente los campos modificados; no se escribe al mover los controles. Los valores existentes fuera de los rangos de prueba se conservan si no se modifican.
+Los ajustes se leen al abrir y se muestran juntos. Debounce y Scroll Emulation usan deslizadores, los perfiles y LOD usan listas; suspensión usa campos numéricos en segundos y las correcciones usan casillas. Pulsa **Aplicar cambios** para validar y escribir conjuntamente los campos modificados; no se escribe al mover los controles. Los valores existentes fuera de los rangos de prueba se conservan si no se modifican.
 
 | Ajuste | Valores del editor |
 |---|---|
@@ -87,10 +101,10 @@ Los ajustes se leen al abrir y se muestran juntos. Debounce y Scroll Emulation u
 | Ripple Correction | 0/1 |
 | LOD | 0 = 0,7 mm; 1 = 1 mm; 2 = 2 mm |
 | Straight Correction | 0/1 |
-| Suspensión Bluetooth | 0, 20, 120 s |
-| Suspensión 2.4 GHz | 0, 20, 60 s |
+| Suspensión Bluetooth | 0, 20 s, 1–60 min |
+| Suspensión 2.4 GHz | 0, 20 s, 1–60 min |
 
-Se mantienen los rangos de prueba conservadores. El intervalo de doble clic y el retardo de vibración se muestran como valores brutos en el diagnóstico, no se editan.
+Se mantienen los límites anteriores de los demás ajustes; la ampliación de suspensión se basa en el descriptor oficial. El intervalo de doble clic y el retardo de vibración se muestran como valores brutos en el diagnóstico, no se editan.
 
 ### Editar botones
 
@@ -191,7 +205,7 @@ Detalles técnicos: [docs/PROTOCOLO.md](docs/PROTOCOLO.md).
 
 Sin .NET, Qt, Electron, WebView, telemetría ni procesos residentes obligatorios. No se incluyen carga de GIF/imágenes, actualización de firmware, resets parciales ni selector de idioma. Las operaciones HID síncronas pueden bloquear temporalmente la interfaz. No se han medido aún RAM, CPU ni latencia real en Windows.
 
-La v0.1.18 supera las pruebas de regresión del núcleo en Linux. Quedan pendientes la compilación MSVC completa, la validación física de la expansión DPI 7/8, el instalador/desinstalador (incluido el recurso integrado), la detección y sincronización en Windows, la cabecera de batería, DPI y LOD, el panel plegable de diagnóstico, el selector de colores, la distribución y los estilos visuales de los editores, las esquinas DWM y el escalado de la interfaz, las escrituras agrupadas de D3 y D4 y la medición de recursos. No se considera una versión estable hasta completar esas pruebas.
+La v0.1.19 supera las pruebas de regresión del núcleo en Linux, incluidas las nuevas pruebas DPI, suspensión, consulta AD simulada y codificación TFT. Queda pendiente comprobar físicamente los límites ampliados y AD. Quedan pendientes la compilación MSVC completa, la validación física de la expansión DPI 7/8, el instalador/desinstalador (incluido el recurso integrado), la detección y sincronización en Windows, la cabecera de batería, DPI y LOD, el panel plegable de diagnóstico, el selector de colores, la distribución y los estilos visuales de los editores, las esquinas DWM y el escalado de la interfaz, las escrituras agrupadas de D3 y D4 y la medición de recursos. No se considera una versión estable hasta completar esas pruebas.
 
 ## Autoría y licencia
 

@@ -3,6 +3,7 @@
 #include "App.h"
 #include "Protocol.h"
 #include "Settings.h"
+#include "ExtraUi.h"
 #include "Resource.h"
 #include "DeviceManager.h"
 #include "NativeUi.h"
@@ -24,7 +25,7 @@
 #include <utility>
 namespace {
 using aj159apexcontrol::widen;
-constexpr int Apply=102, Sync=103, Inspect=104, List=105, Enable=106, Disable=107, Rate=108, Output=109, Dpi=111, Buttons=112, Profile=113, All=114, Save=115, Compare=116, D3=117, ModeBox=118, DeviceInfo=124, GeneralEditor=126, DpiEditor=127, ButtonEditor=128, FactoryReset=129, RefreshButton=130, RateLabel=131, Credits=132, ToggleDiagnostics=133, DiagnosticGroup=134, TransportLabel=135, OutputLabel=136, HeaderLabel=137;
+constexpr int Apply=102, Sync=103, Inspect=104, List=105, Enable=106, Disable=107, Rate=108, Output=109, Dpi=111, Buttons=112, Profile=113, All=114, Save=115, Compare=116, D3=117, ModeBox=118, DeviceInfo=124, GeneralEditor=126, DpiEditor=127, ButtonEditor=128, FactoryReset=129, RefreshButton=130, RateLabel=131, Credits=132, ToggleDiagnostics=133, DiagnosticGroup=134, TransportLabel=135, OutputLabel=136, HeaderLabel=137, TftInfo=138, TftEditor=139, MacroEditor=140, CountdownEditor=141;
 using aj159apexcontrol::Mode;
 HWND combo=nullptr,output=nullptr,modeBox=nullptr,connection=nullptr,clockStatus=nullptr,batteryLabel=nullptr,dpiLabel=nullptr,lodLabel=nullptr;
 bool diagnosticsOpen=false;
@@ -76,6 +77,9 @@ bool refreshDevices(HWND w,bool manualStatus=false){
     for(int id:{RateLabel,Rate,Apply}){const auto c=GetDlgItem(w,id);ShowWindow(c,rate?SW_SHOW:SW_HIDE);EnableWindow(c,rate);}
     for(int id:{Inspect,D3,Dpi,Buttons,Profile,All,DeviceInfo,GeneralEditor,DpiEditor,ButtonEditor,FactoryReset})EnableWindow(GetDlgItem(w,id),active.has_value());
     EnableWindow(GetDlgItem(w,Sync),devices.base());
+    EnableWindow(GetDlgItem(w,TftInfo),devices.base());
+    EnableWindow(GetDlgItem(w,TftEditor),devices.base());
+    for(int id:{MacroEditor,CountdownEditor})EnableWindow(GetDlgItem(w,id),active&&*active!=Mode::Bluetooth);
     return previous==active;
 }
 std::wstring lastDiff=L"Realiza dos lecturas del mismo tipo para comparar.";
@@ -186,12 +190,16 @@ LRESULT CALLBACK wnd(HWND w,UINT m,WPARAM wp,LPARAM lp){switch(m){case WM_CREATE
     control(w,L"BUTTON",L"Aplicar",WS_TABSTOP,434,115,150,28,Apply);
     control(w,L"BUTTON",L"General y perfiles",WS_TABSTOP,26,151,558,30,GeneralEditor);
     control(w,L"BUTTON",L"DPI y colores",WS_TABSTOP,26,185,558,30,DpiEditor);
-    control(w,L"BUTTON",L"Editar botones",WS_TABSTOP,26,219,558,30,ButtonEditor);
+    control(w,L"BUTTON",L"Editar botones",WS_TABSTOP,26,219,272,30,ButtonEditor);
+    control(w,L"BUTTON",L"Macros internas",WS_TABSTOP,306,219,278,30,MacroEditor);
     control(w,L"BUTTON",L"Base TFT y reloj",BS_GROUPBOX,12,270,586,132);
     clockStatus=control(w,L"STATIC",L"Reloj: pendiente de sincronización",0,26,292,558,22);
-    control(w,L"BUTTON",L"Sincronizar ahora",WS_TABSTOP,26,320,558,28,Sync);
-    control(w,L"BUTTON",L"Activar reloj automático",WS_TABSTOP,26,356,275,32,Enable);
-    control(w,L"BUTTON",L"Desactivar reloj automático",WS_TABSTOP,309,356,275,32,Disable);
+    control(w,L"BUTTON",L"Sincronizar ahora",WS_TABSTOP,26,320,180,28,Sync);
+    control(w,L"BUTTON",L"Información TFT",WS_TABSTOP,214,320,180,28,TftInfo);
+    control(w,L"BUTTON",L"Personalizar TFT",WS_TABSTOP,402,320,182,28,TftEditor);
+    control(w,L"BUTTON",L"Activar reloj automático",WS_TABSTOP,26,356,180,32,Enable);
+    control(w,L"BUTTON",L"Desactivar reloj automático",WS_TABSTOP,214,356,180,32,Disable);
+    control(w,L"BUTTON",L"Cuenta regresiva",WS_TABSTOP,402,356,182,32,CountdownEditor);
     control(w,L"BUTTON",L"Restaurar configuración de fábrica",WS_TABSTOP,16,412,285,32,FactoryReset);
     control(w,L"BUTTON",L"Diagnóstico y pruebas…",WS_TABSTOP,309,412,285,32,ToggleDiagnostics);
     control(w,L"BUTTON",L"Diagnóstico y pruebas",BS_GROUPBOX,622,70,480,454,DiagnosticGroup);
@@ -210,7 +218,7 @@ LRESULT CALLBACK wnd(HWND w,UINT m,WPARAM wp,LPARAM lp){switch(m){case WM_CREATE
     control(w,L"BUTTON",L"Guardar TXT",WS_TABSTOP,942,198,146,28,Save);
     control(w,L"BUTTON",L"Estado e información del equipo",WS_TABSTOP,636,232,452,28,DeviceInfo);
     control(w,L"STATIC",L"Resultados de operaciones y diagnóstico",0,26,452,558,18,OutputLabel);
-    output=control(w,L"EDIT",L"Listo. Cierra el configurador oficial antes de operar.\r\nNo se modifica firmware ni imágenes.",ES_MULTILINE|ES_READONLY|ES_AUTOVSCROLL|WS_VSCROLL|WS_TABSTOP,26,472,558,66,Output,WS_EX_CLIENTEDGE);
+    output=control(w,L"EDIT",L"Listo. Cierra el configurador oficial antes de operar.\r\nNo se modifica firmware. TFT y macros experimentales.",ES_MULTILINE|ES_READONLY|ES_AUTOVSCROLL|WS_VSCROLL|WS_TABSTOP,26,472,558,66,Output,WS_EX_CLIENTEDGE);
     control(w,L"STATIC",L"By Abel Ledo  |  Spectrum Engineer Technologies",0,16,547,458,22);
     control(w,L"BUTTON",L"Créditos",WS_TABSTOP,488,540,106,28,Credits);
     layoutDiagnostics(w,false);
@@ -241,12 +249,16 @@ case WM_COMMAND:
     }
     if(id==ToggleDiagnostics){layoutDiagnostics(w,!diagnosticsOpen);return 0;}
     if(id==RefreshButton){refreshDevices(w,true);return 0;}
+    if(id==TftEditor){aj159apexcontrol::openTftEditor(w);PostMessageW(w,Refresh,0,0);return 0;}
+    if(id==TftInfo){try{const auto info=aj159apexcontrol::execute(L"--tft-info");show(info);MessageBoxW(w,info.c_str(),L"Información TFT (experimental)",MB_OK|MB_ICONINFORMATION);}catch(const std::exception& e){const auto msg=L"ERROR: "+widen(e.what());show(msg);MessageBoxW(w,msg.c_str(),L"Información TFT",MB_OK|MB_ICONWARNING);}return 0;}
     if(id!=List&&id!=Save&&id!=Compare&&id!=Enable&&id!=Disable&&id!=Sync){
         const bool unchanged=refreshDevices(w);
         if(!active||!IsWindowEnabled(GetDlgItem(w,id))){show(L"Transporte no disponible. Mueve el mouse y reintenta.");return 0;}
         if(!unchanged&&id==Apply){show(L"El transporte cambió. Selecciona nuevamente la frecuencia.");return 0;}
     }}
     switch(LOWORD(wp)){
+    case MacroEditor:aj159apexcontrol::openMacroEditor(w,selectedMode());PostMessageW(w,Refresh,0,0);return 0;
+    case CountdownEditor:aj159apexcontrol::openCountdownEditor(w,selectedMode());PostMessageW(w,Refresh,0,0);return 0;
     case GeneralEditor:aj159apexcontrol::openEditor(w,selectedMode(),aj159apexcontrol::Editor::General);PostMessageW(w,Refresh,0,0);return 0;
     case DpiEditor:aj159apexcontrol::openEditor(w,selectedMode(),aj159apexcontrol::Editor::Dpi);PostMessageW(w,Refresh,0,0);return 0;
     case ButtonEditor:aj159apexcontrol::openEditor(w,selectedMode(),aj159apexcontrol::Editor::Buttons);PostMessageW(w,Refresh,0,0);return 0;
@@ -280,7 +292,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int showCmd){
         if(cmd==L"--auto-clock"&&pos==argc){LocalFree(argv);return aj159apexcontrol::autoClock();}
         int hz=0;const bool numeric=cmd==L"--set-rate"||cmd==L"--set-debounce"||cmd==L"--set-profile"||cmd==L"--set-dpi1";
         if(numeric){if(pos+1!=argc)throw std::runtime_error("Falta valor numérico.");wchar_t* end=nullptr;long n=wcstol(argv[pos],&end,10);if(end==argv[pos]||*end||n<1||n>65535)throw std::runtime_error("Valor inválido.");hz=static_cast<int>(n);}else if(pos!=argc)throw std::runtime_error("Argumentos inválidos.");
-        if(cmd==L"--version")write(L"AJ159APEXControl " AJ_VERSION_WIDE L" (x64)");else if(cmd==L"--help")write(L"AJ159APEXControl [--receiver | --usb | --bluetooth] comando: --sync-clock | --get-rate | --set-rate Hz | --list | --status | --get-d3 | --get-dpi | --get-buttons | --get-profile | --diagnostic-all | --set-debounce ms | --set-profile 1-8 | --set-dpi1 DPI | --mute-forward | --restore-forward | --firmware | --identity | --device-info | --version | --enable-clock-task | --disable-clock-task");else {if(automatic&&cmd!=L"--sync-clock"&&cmd!=L"--list"&&cmd!=L"--enable-clock-task"&&cmd!=L"--disable-clock-task"){
+        if(cmd==L"--version")write(L"AJ159APEXControl " AJ_VERSION_WIDE L" (x64)");else if(cmd==L"--help")write(L"AJ159APEXControl [--receiver | --usb | --bluetooth] comando: --sync-clock | --tft-info | --get-rate | --set-rate Hz | --list | --status | --get-d3 | --get-dpi | --get-buttons | --get-profile | --diagnostic-all | --set-debounce ms | --set-profile 1-8 | --set-dpi1 DPI | --mute-forward | --restore-forward | --firmware | --identity | --device-info | --version | --enable-clock-task | --disable-clock-task");else {if(automatic&&cmd!=L"--tft-info"&&cmd!=L"--sync-clock"&&cmd!=L"--list"&&cmd!=L"--enable-clock-task"&&cmd!=L"--disable-clock-task"){
             const auto devices=aj159apexcontrol::detectDevices();if(!devices.active)throw std::runtime_error("Sin transporte activo unico; especifica --receiver, --usb o --bluetooth.");mode=*devices.active;}
             write(aj159apexcontrol::execute(cmd,hz,mode));}
     }catch(const std::exception& e){write(L"ERROR: "+widen(e.what()));result=1;}LocalFree(argv);return result;

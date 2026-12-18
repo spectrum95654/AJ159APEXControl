@@ -1,4 +1,6 @@
 #include "Protocol.h"
+#include "TftImage.h"
+#include "Macro.h"
 #include "Decode.h"
 #include "DeviceManager.h"
 #include <iostream>
@@ -71,6 +73,34 @@ int main(){try{
     for(std::size_t i=0;i<Rates.size();++i){auto b=buildWrite(original,Rates[i]);require(b[0]==0x53&&b[9]==Codes[i],"command/rate");unsigned sum=0;for(std::size_t j=0;j<8;++j)sum+=b[j];require((sum&255)==255,"checksum");for(std::size_t j=0;j<64;++j)if(j!=0&&j!=7&&j!=9)require(b[j]==original[j],"preservation");b[0]=0xD3;require(decode(b)==Rates[i],"round trip");}
     rejects([&]{buildWrite(original,300);});auto bad=original;bad[0]=0xF7;rejects([&]{buildWrite(bad,8000);});bad=original;bad[9]=0;rejects([&]{decode(bad);});
     const auto c=clockPacket(2026,12,2,19,52,13);Report expected{};expected[1]=0x28;expected[8]=0xD7;expected[9]=7;expected[10]=0xEA;expected[11]=12;expected[12]=2;expected[13]=19;expected[14]=52;expected[15]=13;require(c==expected,"clock packet");
+    {Mock m;Protocol tft(m);const Block response{0xAD,0x34,0x12,0x78,0x56};m.replies.push_back(pack(response));
+        require(tft.readTftVersion()==response&&m.sent==std::vector<Report>{pack(Block{0xAD,0,0,0,0,0,0,0x52})},"TFT raw read exact request");
+        require(readLe16(response,1)==0x1234&&readLe16(response,3)==0x5678,"TFT versions little endian");
+        m.replies.push_back(m.sent[0]);rejects([&]{tft.readTftVersion();});m.replies.push_back(pack(Block{0xAD}));rejects([&]{tft.readTftVersion();});}
+    for(auto mode:{Mode::Cable,Mode::Bluetooth}){Mock m;m.connection=mode;Protocol p(m);rejects([&]{p.readTftVersion();});require(m.sent.empty(),"TFT no mouse transport");}
+    {TftRgb pixels{};pixels[0]=255;pixels[3]=255;pixels[4]=255;pixels[5]=255;pixels[128*3+1]=255;
+        const auto tft=buildTftImagePackets(pixels,4);
+        require(tft.prepare==Block{0xA5,4,1,0,0,128,0,0xD5,0,0,128,128},"TFT full rectangle prepare");
+        require(tft.data.size()==586,"TFT chunk count");
+        require(tft.data.front()[8]==0xF8&&tft.data.front()[9]==0&&tft.data.front()[10]==7&&tft.data.front()[11]==0xE0,"TFT column major and RGB565 BE");
+        require(tft.data[4][8+32]==0xFF&&tft.data[4][8+33]==0xFF,"TFT next column");
+        require(tft.data.back()[4]==0x49&&tft.data.back()[5]==2&&tft.data.back()[6]==8,"TFT final chunk index and length");
+        for(auto& chunk:tft.data){unsigned sum=0;for(unsigned i=0;i<8;++i)sum+=chunk[i];require((sum&255)==255,"TFT checksum");}
+        rejects([&]{buildTftImagePackets(pixels,5);});}
+    {TftRgb image{};std::vector<TftRgb> frames{image,image};Mock m;m.replies.push_back(pack(Block{0xA5,0}));m.replies.push_back(pack(Block{0xA5,1}));uploadTft(m,frames,0,50);
+        require(m.sent.size()==2+2*586,"TFT GIF one preparation (busy retry), two frames");require(m.sent[2][1]==0x25&&m.sent[2][2]==0&&m.sent[2][3]==2&&m.sent[2][4]==50,"GIF first frame header");require(m.sent[588][2]==1,"GIF second frame index");
+        Mock invalid;invalid.replies.push_back(pack(Block{0xF7,1}));rejects([&]{uploadTft(invalid,frames,0,50);});require(invalid.sent.size()==1,"TFT invalid ack stops before data");
+        Mock echo;echo.replies.push_back(pack(buildTftImagePackets(image,1).prepare));rejects([&]{uploadTft(echo,{image},1,0);});require(echo.sent.size()==1,"TFT echo rejected");
+        Mock direct;direct.connection=Mode::Cable;rejects([&]{uploadTft(direct,{image},0,0);});require(direct.sent.empty(),"TFT cable no write");}
+    {MacroDraft d{3,{{4,true,127},{4,false,128},{0xF0,true,0},{0xF0,false,65535}}};const auto raw=encodeMacro(d);require(raw[0]==3&&raw[2]==4&&raw[3]==255&&raw[4]==4&&raw[5]==0&&raw[6]==128,"Macro compact and extended delays");require(decodeMacro(raw)==d,"Macro round trip");
+        auto pages=macroWritePackets(19,raw);require(pages.size()==1&&pages[0][0]==0x16&&pages[0][1]==19&&pages[0][4]==1,"Macro write header");require(macroReadPacket(19,3)[0]==0x96,"Macro read header");rejects([&]{macroReadPacket(20,0);});rejects([&]{macroReadPacket(0,4);});rejects([&]{macroWritePackets(0,MacroBytes{});});
+        auto bad=raw;bad[2]=0xF9;rejects([&]{decodeMacro(bad);});MacroDraft large{1,std::vector<MacroEvent>(126,MacroEvent{4,true,200})};rejects([&]{encodeMacro(large);});
+        require(countdownPacket(99)[0]==0x55&&countdownPacket(99)[8]==99&&countdownPacket(1)[7]==0xAA,"Countdown bytes and checksum");rejects([&]{countdownPacket(0);});rejects([&]{countdownPacket(100);});
+        Mock ble;ble.connection=Mode::Bluetooth;Protocol p(ble);rejects([&]{p.readMacro(0);});rejects([&]{p.setCountdown(30);});require(ble.sent.empty(),"No experimental macro/countdown BLE I/O");
+        Mock cable;cable.connection=Mode::Cable;Protocol q(cable);const auto reply=[&](const MacroBytes& bytes){for(unsigned i=0;i<4;++i){Block b{};std::copy_n(bytes.begin()+i*64,64,b.begin());cable.replies.push_back(pack(b));}};
+        MacroBytes old{};reply(old);reply(old);reply(raw);reply(raw);require(q.applyMacro(0,old,raw),"Macro write and readback simulated");require(cable.sent.size()==17&&cable.sent[8][1]==0x16,"Macro write after two snapshots");
+        require(validButtonAction({9,2,19,0})&&!validButtonAction({9,0,20,0})&&validButtonAction({10,24,0,0})&&validButtonAction({3,0,0x92,1}),"New official button actions");}
+
     Mock a; a.read(original);Protocol p(a);require(!p.setRate(1000),"no write on same rate");require(a.sent.size()==6&&a.sent[0][1]==0xF7&&a.sent[1][1]==0xF6&&a.sent[1][2]==5&&a.sent[2][1]==0xFE&&a.sent[2][2]==0x40&&a.sent[3][1]==0xD3&&a.sent[3][8]==0x2C&&a.sent[4][1]==0xF7&&a.sent[5][1]==0xFC,"read sequence");
     Mock b;b.read(original);b.ready(false);auto changed=original;changed[9]=0x81;b.read(changed);Protocol q(b);require(q.setRate(8000),"verified write");require(std::count_if(b.sent.begin(),b.sent.end(),[](const Report& r){return r[1]==0x53;})==1,"single write");require(b.sent[9]==pack(buildWrite(original,8000)),"exact write");
     Mock d;d.read(original);d.ready(false);changed[10]^=1;d.read(changed);Protocol r(d);rejects([&]{r.setRate(8000);});require(std::count_if(d.sent.begin(),d.sent.end(),[](const Report& x){return x[1]==0x53;})==1,"no stale restore");
@@ -135,10 +165,15 @@ int main(){try{
     auto ripple=checkSetting(Setting::Ripple,1,12);require(ripple[12]==0xA5,"Ripple bit mask");
     ripple[0]=0xD3;require(buildSettingWrite(ripple,Setting::Ripple,0)[12]==0xA1,"Ripple clears only its bit");
     checkSetting(Setting::Lod,2,0x34);checkSetting(Setting::Straight,1,0x35);checkSetting(Setting::SleepBluetooth,120,0x28,2);checkSetting(Setting::SleepReceiver,60,0x2C,2);
-    rejects([&]{buildSettingWrite(settings,Setting::Scroll,0);});rejects([&]{buildSettingWrite(settings,Setting::Ripple,2);});rejects([&]{buildSettingWrite(settings,Setting::Lod,3);});rejects([&]{buildSettingWrite(settings,Setting::SleepReceiver,120);});
+    rejects([&]{buildSettingWrite(settings,Setting::Scroll,0);});rejects([&]{buildSettingWrite(settings,Setting::Ripple,2);});rejects([&]{buildSettingWrite(settings,Setting::Lod,3);});rejects([&]{buildSettingWrite(settings,Setting::SleepReceiver,3601);});
+    checkSetting(Setting::SleepReceiver,120,0x2C,2);checkSetting(Setting::SleepBluetooth,3600,0x28,2);checkSetting(Setting::SleepReceiver,3600,0x2C,2);
+    rejects([&]{buildSettingWrite(settings,Setting::SleepReceiver,21);});
     auto levels=d4;levels[3]=8;auto level=buildLevelWrite(levels,7,6,750,0x123456,true);
     require(level[0]==0x54&&level[2]==6&&level[3]==8&&readLe16(level,20)==750&&readLe16(level,36)==750&&level[58]==0x12&&level[59]==0x34&&level[60]==0x56,"enable, color and select DPI");
     for(unsigned j=8;j<64;++j)if(j!=20&&j!=21&&j!=36&&j!=37&&(j<58||j>60))require(level[j]==levels[j],"level preserves other bytes");
+    auto extremes=buildLevelWriteXY(levels,7,0,50,42000,0x123456,false);
+    require(readLe16(extremes,8)==50&&readLe16(extremes,24)==42000,"official DPI bounds");
+    rejects([&]{buildLevelWriteXY(levels,7,0,49,42000,0,false);});rejects([&]{buildLevelWriteXY(levels,7,0,50,42050,0,false);});
     auto xy=buildLevelWriteXY(levels,7,0,800,1200,0x123456,false);require(readLe16(xy,8)==800&&readLe16(xy,24)==1200,"independent axes");
     rejects([&]{buildLevelWriteXY(levels,7,0,800,0,0,false);});
     {Mock m;m.connection=Mode::Cable;Block id{0x8F,0x3B,0x07};m.replies.push_back(pack(id));Protocol p(m);require(p.identity()==id&&m.sent[0]==pack(Block{0x8F,0,0,0,0,0,0,0x70}),"identity read");m.replies.push_back(m.sent[0]);rejects([&]{p.identity();});}

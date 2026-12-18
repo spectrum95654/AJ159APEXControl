@@ -1,5 +1,22 @@
 # Historial de cambios
 
+## 0.1.20 (experimental)
+
+- Suspensión editable por teclado con validación local.
+- Personalización TFT estática y GIF, vista previa, transferencia directa A5/25 experimental.
+- Macros internas 96/16, edición textual y asignación 09, cuenta regresiva 55/0A18.
+- Ampliación de acciones multimedia y teclado, sin duplicar D3/D4/D0.
+- Corrección de interpretación del argumento de checksum 0 (BIT7).
+- Pruebas del núcleo y simulaciones, sin validación física ni compilación MSVC completa.
+
+## 0.1.19
+
+- Amplía DPI a 50–42000, paso 50, y suspensión normal a 0, 20 s o 1–60 minutos, sin alterar los constructores de escritura verificada existentes.
+- Consulta directa `AD` de versiones TFT y flash, accesible por botón y CLI, independiente del mouse.
+- Campos D3 adicionales en diagnóstico, exclusivamente de lectura.
+- Constructor de preparación A5 y bloques 25 RGB565 fuera de línea, aún sin envío al hardware. No se habilita borrado ni actualización de firmware.
+- Auditoría estática y pruebas de regresión del núcleo actualizadas. MSVC y hardware pendientes; `build.yml` sin cambios.
+
 ## 0.1.18
 
 - Instalación en `%ProgramFiles%\AJ159APEXControl`, con elevación UAC solo para el instalador y el desinstalador.

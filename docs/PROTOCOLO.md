@@ -1,6 +1,6 @@
 # Protocolo HID — AJ159 APEX
 
-Documento técnico de la v0.1.11. Los offsets son del bloque de 64 bytes, sin el Report ID de Windows. Las conclusiones se limitan al modelo investigado.
+Documento técnico actualizado en v0.1.19. Los offsets son del bloque de 64 bytes, sin el Report ID de Windows. Las conclusiones se limitan al modelo investigado.
 
 ## Transporte
 
@@ -26,6 +26,8 @@ En operaciones normales por receptor se conserva la ruta F7, F6 05, FE 40, consu
 | `80` | Firmware USB candidato; BLE usa 77 para lectura candidata |
 | `28 / D7` | Reloj de la base (sin checksum de cabecera) |
 | `02` | Reset global del firmware |
+| `AD` | Consulta directa de versiones TFT/flash, experimental |
+| `A5 / 25` | Preparación y bloques de imagen TFT RGB565, solo construcción fuera de línea |
 
 Checksum de cabecera: `255 - (sum(bytes[0..6]) & 255)`, almacenado en byte 7. No se calcula sobre el contenido completo. Los siete valores de polling rate son 125→08, 250→04, 500→02, 1000→01, 2000→84, 4000→82, 8000→81. En D3/53 la frecuencia está en 09. USB se limita a 1000; Bluetooth no permite ajustarla.
 
@@ -72,3 +74,15 @@ Reloj: Report ID 00, comando 28, marcador D7 en byte 8 del reporte completo, añ
 - [AJAZZ Control Center](https://github.com/Aiacos/ajazz-control-center).
 - [HidD_SetFeature](https://learn.microsoft.com/windows-hardware/drivers/ddi/hidsdi/nf-hidsdi-hidd_setfeature).
 - [Task Scheduler](https://learn.microsoft.com/windows/win32/taskschd/task-scheduler-schema).
+
+## Complemento v0.1.19
+
+DPI: 50–42000, paso 50, según `Ki` y `Hi`. Suspensión: 0, 20 s observado, o múltiplos de 60 hasta 3600 s. La escritura conserva la comparación de instantánea y verificación D3/D4. Los valores existentes fuera del rango nuevo se conservan cuando no cambian.
+
+Base TFT: `AD 00 00 00 00 00 00 52` y relleno de ceros; envío directo al HID de la base (no F6/FE), espera de 5 ms, lectura. La respuesta esperada comienza en AD; LE16 en 01–02 (TFT) y 03–04 (flash). No se interpreta como versión semántica. Pendiente de captura física.
+
+Para los nuevos campos y las estructuras de imagen, véase [auditoría](AUDITORIA_AJAZZ_2.1.94.md).
+
+## Complemento v0.1.20
+
+Los campos de suspensión se editan en segundos. Para A5/25, 96/16, 55 y nuevas acciones, ver [AUDITORIA_V0.1.20.md](AUDITORIA_V0.1.20.md). Nuevas escrituras experimentales; los resultados simulados no certifican funcionamiento físico.

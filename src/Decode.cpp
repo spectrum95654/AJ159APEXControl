@@ -28,7 +28,14 @@ std::wstring describeD3(const Block& b){
     std::wstring rate;try{rate=std::to_wstring(decode(b))+L" Hz";}catch(const std::exception&){rate=L"Código desconocido";}
     std::wostringstream s;s<<L"Perfil activo: "<<unsigned(b[8])+1<<L" (índice bruto "<<unsigned(b[8])<<L")\r\nFrecuencia almacenada: "<<rate<<L"\r\nDebounce: "<<unsigned(b[10])<<L" ms\r\nScroll Emulation: "<<unsigned(b[15])<<L" ms\r\nRipple Correction: "<<on((b[12]&4)!=0)<<L"\r\nIntervalo de doble clic: "<<unsigned(b[14])<<L" (valor bruto)\r\nRetardo de vibración de los botones izq./der.: "<<unsigned(b[16])<<L" (valor bruto)\r\nSuspensión Bluetooth: "<<standby(readLe16(b,0x28))<<L"\r\nSuspensión 2.4 GHz: "<<standby(readLe16(b,0x2C))<<L"\r\nLOD: ";
     switch(b[0x34]){case 0:s<<L"0.7 mm";break;case 1:s<<L"1 mm";break;case 2:s<<L"2 mm";break;default:s<<L"Desconocido ("<<unsigned(b[0x34])<<L")";}
-    s<<L"\r\nStraight Correction: "<<(b[0x35]<=1?on(b[0x35]!=0):L"Desconocido")<<L"\r\n";return s.str();
+    s<<L"\r\nStraight Correction: "<<(b[0x35]<=1?on(b[0x35]!=0):L"Desconocido")<<L"\r\n";
+    s<<L"Campos del protocolo oficial (solo diagnóstico; efecto físico no confirmado):\r\n"
+     <<L"Ahorro energético [0C.4]: "<<on((b[12]&16)!=0)<<L"\r\n"
+     <<L"Suspensión profunda BT/RF [2A/2E]: "<<readLe16(b,0x2A)<<L" / "<<readLe16(b,0x2E)<<L" s (no habilitada en descriptor APEX)\r\n"
+     <<L"Sensibilidad adicional X/Y [32/33]: "<<unsigned(b[0x32])<<L" / "<<unsigned(b[0x33])<<L" (distinta de DPI X/Y)\r\n"
+     <<L"Colores de batería [36–3B]: #"<<hex(b[54])<<hex(b[55])<<hex(b[56])<<L" / #"<<hex(b[57])<<hex(b[58])<<hex(b[59])<<L"\r\n"
+     <<L"Charging Switch [3C]: "<<unsigned(b[60])<<L" (bruto)\r\n";
+    return s.str();
 }
 std::wstring describeDpi(const Block& b,unsigned profile){
     if(profile>7||b[0]!=0xD4||b[1]!=profile||b[2]>7)throw std::runtime_error("D4 no válido o perfil/índice no coincide.");

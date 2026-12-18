@@ -21,10 +21,16 @@ constexpr Preset presets[]={
     {L"Clic izquierdo",{1,0,0xF0,0}},{L"Clic derecho",{1,0,0xF1,0}},{L"Clic central",{1,0,0xF2,0}},
     {L"Atrás",{1,0,0xF3,0}},{L"Adelante",{1,0,0xF4,0}},
     {L"Silenciar",{3,0,0xE2,0}},{L"Subir volumen",{3,0,0xE9,0}},{L"Bajar volumen",{3,0,0xEA,0}},
+    {L"Pista anterior",{3,0,0xB6,0}},{L"Pista siguiente",{3,0,0xB5,0}},{L"Reproducir / pausa",{3,0,0xCD,0}},{L"Detener reproducción",{3,0,0xB7,0}},
+    {L"Calculadora",{3,0,0x92,1}},{L"Correo",{3,0,0x8A,1}},{L"Mi PC",{3,0,0x94,1}},{L"Buscar",{3,0,0x21,2}},{L"Inicio navegador",{3,0,0x23,2}},{L"Atrás navegador",{3,0,0x24,2}},{L"Actualizar navegador",{3,0,0x27,2}},
+    {L"Cuenta regresiva (experimental)",{0x0A,24,0,0}},
     {L"DPI Cycle",{0x14,0,0,0}},{L"DPI +",{0x14,0,1,0}},{L"DPI -",{0x14,0,2,0}},
     {L"Tecla A",{0,4,0,0}},{L"Ctrl+C",{0,0xE0,6,0}},{L"Ctrl+Shift+Esc",{0,0xE0,0xE1,0x29}},
     {L"Rapid-fire A (100 ms, 10 rep.)",{0x0B,4,100,10}}
 };
+constexpr unsigned presetCount=sizeof(presets)/sizeof(presets[0]);
+constexpr unsigned macroActionCount=60;
+ButtonAction presetAction(unsigned i){if(i<presetCount)return presets[i].action;const auto n=i-presetCount;return {9,static_cast<std::uint8_t>(n%3),static_cast<std::uint8_t>(n/3),0};}
 void set(HWND w,int id,const std::wstring& s){SetDlgItemTextW(w,id,s.c_str());}
 void add(HWND w,int id,const wchar_t* s){SendDlgItemMessageW(w,id,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(s));}
 void select(HWND w,int id,unsigned i){SendDlgItemMessageW(w,id,CB_SETCURSEL,i,0);}
@@ -143,7 +149,7 @@ void buttonPopulate(HWND w,const State& s){
     if(!s.loaded)return;
     const auto i=index(w,IDC_ITEM,4);
     ButtonAction a{};std::copy_n(s.block.begin()+4*(i+1),4,a.begin());set(w,IDC_VALUE,actionText(a));
-    unsigned preset=0;for(unsigned j=1;j<sizeof(presets)/sizeof(presets[0]);++j)if(a==presets[j].action){preset=j;break;}
+    unsigned preset=0;for(unsigned j=1;j<presetCount+macroActionCount;++j)if(a==presetAction(j)){preset=j;break;}
     select(w,IDC_ACTION,preset);
 }
 void buttonsEnabled(HWND w,State& s,bool enabled){s.loaded=enabled;for(int id:{IDC_ITEM,IDC_ACTION,IDC_VALUE,IDC_APPLY})EnableWindow(GetDlgItem(w,id),enabled);}
@@ -154,6 +160,7 @@ INT_PTR CALLBACK buttonDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         s=reinterpret_cast<State*>(lp);SetWindowLongPtrW(w,DWLP_USER,lp);SetWindowTextW(w,L"Asignaciones de botones");
         for(auto name:{L"Clic derecho (slot 1)",L"Clic central (slot 2)",L"Lateral delantero (slot 3)",L"Lateral trasero (slot 4)"})add(w,IDC_ITEM,name);
         for(const auto& preset:presets)add(w,IDC_ACTION,preset.label);
+        for(unsigned n=0;n<20;++n)for(auto mode:{L"Repeticiones",L"Alternar",L"Mientras se pulsa"}){const auto label=L"Macro "+std::to_wstring(n+1)+L" — "+mode;add(w,IDC_ACTION,label.c_str());}
         select(w,IDC_ITEM,0);select(w,IDC_ACTION,0);SendDlgItemMessageW(w,IDC_VALUE,EM_SETLIMITTEXT,48,0);
         set(w,IDC_HINT,L"Selecciona un botón y una acción, o introduce 4 bytes HEX. El clic izquierdo está protegido.");
         buttonsEnabled(w,*s,false);set(w,IDC_CONTEXT,L"Leyendo dispositivo...");PostMessageW(w,WM_COMMAND,MAKEWPARAM(IDC_READ,BN_CLICKED),0);return TRUE;
@@ -163,7 +170,7 @@ INT_PTR CALLBACK buttonDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     const int id=LOWORD(wp),notify=HIWORD(wp);if(id==IDCANCEL){EndDialog(w,0);return TRUE;}
     try{
         if(id==IDC_ITEM&&notify==CBN_SELCHANGE){buttonPopulate(w,*s);return TRUE;}
-        if(id==IDC_ACTION&&notify==CBN_SELCHANGE&&s->loaded){const auto i=index(w,IDC_ACTION,static_cast<unsigned>(sizeof(presets)/sizeof(presets[0])));if(i)set(w,IDC_VALUE,actionText(presets[i].action));return TRUE;}
+        if(id==IDC_ACTION&&notify==CBN_SELCHANGE&&s->loaded){const auto i=index(w,IDC_ACTION,presetCount+macroActionCount);if(i)set(w,IDC_VALUE,actionText(presetAction(i)));return TRUE;}
         if(id!=IDC_READ&&id!=IDC_APPLY)return FALSE;
         if(id==IDC_APPLY&&!s->loaded)return TRUE;
         WaitCursor cursor;OperationLock lock;Hid h(s->mode);Protocol p(h);
@@ -173,6 +180,8 @@ INT_PTR CALLBACK buttonDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
             s->block=b.block;set(w,IDC_CONTEXT,editorContext(s->mode,d3));buttonsEnabled(w,*s,true);buttonPopulate(w,*s);set(w,IDC_RESULT,L"Selecciona una acción y pulsa Aplicar cambio.");return TRUE;
         }
         const auto i=index(w,IDC_ITEM,4);const auto action=parseAction(w);
+        if((action[0]==9||action[0]==0x0A)&&s->mode==Mode::Bluetooth)throw std::runtime_error("Esta asignación experimental aún no está habilitada por BLE.");
+        if((action[0]==9||action[0]==0x0A)&&MessageBoxW(w,L"Asignación experimental. Para macros, configura primero el contenido del slot. ¿Continuar?",L"Confirmación",MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)!=IDYES)return TRUE;
         const bool changed=p.applyButton(s->profile,s->block,i+1,action);
         buttonsEnabled(w,*s,false);set(w,IDC_RESULT,changed?L"VERIFICADO por relectura. Pulsa Leer dispositivo antes de otra escritura.":L"Sin cambios. Pulsa Leer dispositivo.");return TRUE;
     }catch(const std::exception& e){buttonsEnabled(w,*s,false);set(w,IDC_RESULT,L"ERROR: "+widen(e.what())+L"\r\nVuelve a leer antes de escribir.");return TRUE;}
@@ -217,15 +226,13 @@ unsigned checkedValue(HWND w,int id,unsigned old){
     return state==BST_INDETERMINATE?old:state==BST_CHECKED?1u:0u;
 }
 void generalPopulate(HWND w,State& s){
-    for(int id:{IDC_GEN_PROFILE,IDC_GEN_LOD,IDC_GEN_SLEEP_BT,IDC_GEN_SLEEP_RF})SendDlgItemMessageW(w,id,CB_RESETCONTENT,0,0);
+    for(int id:{IDC_GEN_PROFILE,IDC_GEN_LOD})SendDlgItemMessageW(w,id,CB_RESETCONTENT,0,0);
     for(unsigned i=0;i<8;++i)option(w,IDC_GEN_PROFILE,L"Perfil "+std::to_wstring(i+1),i);
     option(w,IDC_GEN_LOD,L"0,7 mm",0);option(w,IDC_GEN_LOD,L"1 mm",1);option(w,IDC_GEN_LOD,L"2 mm",2);
-    for(int id:{IDC_GEN_SLEEP_BT,IDC_GEN_SLEEP_RF}){option(w,id,L"Desactivada",0);option(w,id,L"20 segundos",20);}
-    option(w,IDC_GEN_SLEEP_BT,L"120 segundos",120);option(w,IDC_GEN_SLEEP_RF,L"60 segundos",60);
     selectOption(w,IDC_GEN_PROFILE,settingValue(s.block,Setting::Profile));
     selectOption(w,IDC_GEN_LOD,settingValue(s.block,Setting::Lod));
-    selectOption(w,IDC_GEN_SLEEP_BT,settingValue(s.block,Setting::SleepBluetooth));
-    selectOption(w,IDC_GEN_SLEEP_RF,settingValue(s.block,Setting::SleepReceiver));
+    set(w,IDC_GEN_SLEEP_BT,std::to_wstring(settingValue(s.block,Setting::SleepBluetooth)));
+    set(w,IDC_GEN_SLEEP_RF,std::to_wstring(settingValue(s.block,Setting::SleepReceiver)));
     sliderValue(w,IDC_GEN_DEBOUNCE,IDC_GEN_DEBOUNCE_VALUE,settingValue(s.block,Setting::Debounce),10);
     sliderValue(w,IDC_GEN_SCROLL,IDC_GEN_SCROLL_VALUE,settingValue(s.block,Setting::Scroll),255);
     checkValue(w,IDC_GEN_RIPPLE,settingValue(s.block,Setting::Ripple));
@@ -233,17 +240,25 @@ void generalPopulate(HWND w,State& s){
     set(w,IDC_CONTEXT,std::wstring(modeName(s.mode))+L" | Perfil "+std::to_wstring(s.block[8]+1));
     generalEnabled(w,s,true);
 }
+unsigned sleepNumber(HWND w,int id,unsigned old){
+    const auto text=get(w,id);
+    if(text.empty()||text.size()>5||text.find_first_not_of(L"0123456789")!=std::wstring::npos)throw std::runtime_error("Introduce los segundos de suspensión con números.");
+    const auto value=static_cast<unsigned>(std::stoul(text));
+    if(value!=old&&!validSleep(value))throw std::runtime_error("Suspensión: 0, 20 o múltiplos de 60 hasta 3600 segundos.");
+    return value;
+}
 GeneralValues generalValues(HWND w,const State& s){
     return {static_cast<unsigned>(SendDlgItemMessageW(w,IDC_GEN_DEBOUNCE,TBM_GETPOS,0,0)),
         optionValue(w,IDC_GEN_PROFILE),static_cast<unsigned>(SendDlgItemMessageW(w,IDC_GEN_SCROLL,TBM_GETPOS,0,0)),
         checkedValue(w,IDC_GEN_RIPPLE,settingValue(s.block,Setting::Ripple)),optionValue(w,IDC_GEN_LOD),
-        checkedValue(w,IDC_GEN_STRAIGHT,settingValue(s.block,Setting::Straight)),optionValue(w,IDC_GEN_SLEEP_BT),optionValue(w,IDC_GEN_SLEEP_RF)};
+        checkedValue(w,IDC_GEN_STRAIGHT,settingValue(s.block,Setting::Straight)),sleepNumber(w,IDC_GEN_SLEEP_BT,settingValue(s.block,Setting::SleepBluetooth)),sleepNumber(w,IDC_GEN_SLEEP_RF,settingValue(s.block,Setting::SleepReceiver))};
 }
 INT_PTR CALLBACK generalDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     auto* s=reinterpret_cast<State*>(GetWindowLongPtrW(w,DWLP_USER));
     if(msg==WM_INITDIALOG){
         preferRoundedCorners(w);
         s=reinterpret_cast<State*>(lp);SetWindowLongPtrW(w,DWLP_USER,lp);
+        for(int id:{IDC_GEN_SLEEP_BT,IDC_GEN_SLEEP_RF})SendDlgItemMessageW(w,id,EM_SETLIMITTEXT,5,0);
         generalEnabled(w,*s,false);set(w,IDC_CONTEXT,L"Leyendo configuración...");
         PostMessageW(w,WM_COMMAND,MAKEWPARAM(IDC_READ,BN_CLICKED),0);return TRUE;
     }
@@ -258,11 +273,13 @@ INT_PTR CALLBACK generalDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     const int id=LOWORD(wp);if(id==IDCANCEL){EndDialog(w,0);return TRUE;}
     if(id!=IDC_READ&&id!=IDC_APPLY)return FALSE;
     if(id==IDC_APPLY&&!s->loaded)return TRUE;
+    GeneralValues draft{};
+    if(id==IDC_APPLY){try{draft=generalValues(w,*s);buildGeneralWrite(s->block,draft);}catch(const std::exception& e){set(w,IDC_RESULT,L"ERROR: "+widen(e.what()));return TRUE;}}
     WaitCursor cursor;
     try{
         OperationLock lock;Hid h(s->mode);Protocol p(h);
         if(id==IDC_READ){generalEnabled(w,*s,false);s->block=p.readBlock();generalPopulate(w,*s);set(w,IDC_RESULT,L"Lectura correcta. Cambia los ajustes y pulsa Aplicar cambios.");}
-        else {const auto values=generalValues(w,*s);Block verified{};const bool changed=p.applyGeneral(s->block,values,&verified);s->block=verified;generalPopulate(w,*s);set(w,IDC_RESULT,changed?L"VERIFICADO por relectura.":L"Sin cambios; no se envió escritura.");}
+        else {Block verified{};const bool changed=p.applyGeneral(s->block,draft,&verified);s->block=verified;generalPopulate(w,*s);set(w,IDC_RESULT,changed?L"VERIFICADO por relectura.":L"Sin cambios; no se envió escritura.");}
     }catch(const std::exception& e){generalEnabled(w,*s,false);set(w,IDC_CONTEXT,L"Configuración sin verificar. Pulsa Actualizar.");set(w,IDC_RESULT,L"ERROR: "+widen(e.what()));}
     return TRUE;
 }

@@ -4,9 +4,13 @@
 #include <stdexcept>
 #include <initializer_list>
 #include <optional>
+#include <vector>
 namespace aj159apexcontrol {
 using Block = std::array<std::uint8_t,64>;
 using Report = std::array<std::uint8_t,65>;
+inline constexpr unsigned DpiMin=50, DpiMax=42000, DpiStep=50, SleepMaxSeconds=3600;
+constexpr bool validDpi(unsigned n) noexcept { return n>=DpiMin&&n<=DpiMax&&n%DpiStep==0; }
+constexpr bool validSleep(unsigned n) noexcept { return n==20||(n<=SleepMaxSeconds&&n%60==0); }
 inline constexpr std::array<int,7> Rates{125,250,500,1000,2000,4000,8000};
 inline constexpr std::array<std::uint8_t,7> Codes{8,4,2,1,0x84,0x82,0x81};
 enum class Mode { Receiver, Cable, Bluetooth };
@@ -45,6 +49,7 @@ Block buildDpiWrite(const Block& current,unsigned profile,unsigned level,unsigne
 enum class Setting { Debounce, Profile, Scroll, Ripple, Lod, Straight, SleepBluetooth, SleepReceiver };
 inline constexpr std::array<Setting,8> GeneralFields{Setting::Debounce,Setting::Profile,Setting::Scroll,Setting::Ripple,Setting::Lod,Setting::Straight,Setting::SleepBluetooth,Setting::SleepReceiver};
 using GeneralValues=std::array<unsigned,GeneralFields.size()>;
+using MacroBytes = std::array<std::uint8_t,256>;
 using ButtonAction = std::array<std::uint8_t,4>;
 Block buildSettingWrite(const Block& current,Setting setting,unsigned value);
 unsigned settingValue(const Block& current,Setting setting);
@@ -98,6 +103,10 @@ public:
     Block identity();
     bool applyDpiTable(const Block& snapshot,const DpiTable& levels,unsigned active,Block* verified=nullptr);
     bool applyLevelXY(const Block& snapshot,unsigned level,unsigned x,unsigned y,unsigned rgb,bool select,Block* verified=nullptr);
+    void setCountdown(unsigned seconds);
+    MacroBytes readMacro(unsigned slot);
+    bool applyMacro(unsigned slot,const MacroBytes& snapshot,const MacroBytes& draft);
+    Block readTftVersion(); // raw AD, base only; no mouse routing
     void syncClock(unsigned year,unsigned month,unsigned day,unsigned hour,unsigned minute,unsigned second);
 };
 }

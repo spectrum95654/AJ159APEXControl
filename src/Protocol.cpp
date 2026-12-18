@@ -1,4 +1,5 @@
 #include "Protocol.h"
+#include "Macro.h"
 #include <algorithm>
 #include <string>
 namespace aj159apexcontrol {
@@ -96,8 +97,8 @@ Block buildSettingWrite(const Block& current,Setting setting,unsigned value){
     case Setting::Lod:if(value>2)throw std::runtime_error("LOD: 0, 1 o 2.");b[0x34]=static_cast<std::uint8_t>(value);break;
     case Setting::Straight:if(value>1)throw std::runtime_error("Straight: 0 o 1.");b[0x35]=static_cast<std::uint8_t>(value);break;
     case Setting::SleepBluetooth:case Setting::SleepReceiver:{
-        // Restrict to observed settings until the full official range is confirmed.
-        if(!(value==0||value==20||(setting==Setting::SleepBluetooth?value==120:value==60)))throw std::runtime_error("Suspensión: usa solo valores observados.");
+        // Official APEX descriptor: 0–60 minutes; retain the observed 20 s.
+        if(!validSleep(value))throw std::runtime_error("Suspensión: desactivada, 20 s o 1–60 minutos.");
         unsigned o=setting==Setting::SleepBluetooth?0x28:0x2C;b[o]=static_cast<std::uint8_t>(value);b[o+1]=static_cast<std::uint8_t>(value>>8);break;}
     default:throw std::runtime_error("Parámetro desconocido.");
     }checksum(b);return b;
@@ -130,9 +131,9 @@ Block buildDpiTableWrite(const Block& current,unsigned profile,const DpiTable& l
     Block b=current;b[0]=0x54;
     for(unsigned i=0;i<levels.size();++i){
         const auto& v=levels[i];
-        const auto valid=[](unsigned value,unsigned previous){return value<=65535&&(value==previous||value==0||(value>=400&&value<=12800&&value%50==0));};
+        const auto valid=[](unsigned value,unsigned previous){return value<=65535&&(value==previous||value==0||validDpi(value));};
         if((v.x==0)!=(v.y==0)||!valid(v.x,old[i].x)||!valid(v.y,old[i].y)||v.rgb>0xFFFFFF)
-            throw std::runtime_error("Nivel "+std::to_string(i+1)+": ambos ejes en cero o DPI válidos (400–12800, paso 50).");
+            throw std::runtime_error("Nivel "+std::to_string(i+1)+": ambos ejes en cero o DPI válidos (50–42000, paso 50).");
         // Only expand the previously identified 06 layout. Never shrink.
         if(v.x&&i>=b[3]){
             if(b[3]!=6)throw std::runtime_error("Campo 03 de D4 desconocido; ampliación cancelada.");
@@ -155,14 +156,20 @@ Block buildLevelWriteXY(const Block& current,unsigned profile,unsigned level,uns
     return buildDpiTableWrite(current,profile,levels,select?level:current[2]);
 }
 namespace {
-bool supportedKey(unsigned k){return (k>=4&&k<=0x2C)||(k>=0x3A&&k<=0x45)||(k>=0xE0&&k<=0xE7);}
+bool supportedKey(unsigned k){return (k>=4&&k<=0x73)||(k>=0xE0&&k<=0xE7);}
 bool dataEqual(const Block& a,const Block& b){return std::equal(a.begin()+8,a.end(),b.begin()+8);}
 bool dpiEqual(const Block& a,const Block& b){return std::equal(a.begin()+1,a.begin()+7,b.begin()+1)&&dataEqual(a,b);}
 }
 bool validButtonAction(const ButtonAction& a) noexcept {
     if(a[0]==0){bool ended=false;for(unsigned i=1;i<4;++i){if(!a[i]){ended=true;continue;}if(ended||!supportedKey(a[i]))return false;for(unsigned j=1;j<i;++j)if(a[j]==a[i])return false;}return true;}
     if(a[0]==1)return a[1]==0&&a[3]==0&&a[2]>=0xF0&&a[2]<=0xF4;
-    if(a[0]==3)return a[1]==0&&a[3]==0&&(a[2]==0xE2||a[2]==0xE9||a[2]==0xEA);
+    if(a[0]==3&&a[1]==0){
+        const auto usage=unsigned(a[2])|(unsigned(a[3])<<8);
+        for(unsigned v:{0xB5u,0xB6u,0xB7u,0xCDu,0xE2u,0xE9u,0xEAu,0x183u,0x18Au,0x192u,0x194u,0x221u,0x223u,0x224u,0x227u})if(usage==v)return true;
+        return false;
+    }
+    if(a[0]==0x0A)return a[1]==24&&a[2]==0&&a[3]==0;
+    if(a[0]==9)return a[1]<=2&&a[2]<20&&a[3]==0;
     if(a[0]==0x14)return a[1]==0&&a[3]==0&&a[2]<=2;
     if(a[0]==0x0B)return supportedKey(a[1])&&a[1]<0xE0&&a[2]>0&&a[3]>0;
     return false;
@@ -321,6 +328,40 @@ Block Protocol::firmware(){
     if(!supportsFirmwareRead(io.mode()))throw std::runtime_error("Versión por receptor pendiente de validacion.");
     const auto b=io.mode()==Mode::Bluetooth?status():query(Block{0x80,0,0,0,0,0,0,0x7F});
     decodeFirmware(b,io.mode());return b;
+}
+void Protocol::setCountdown(unsigned seconds){
+    if(io.mode()==Mode::Bluetooth)throw std::runtime_error("Cuenta regresiva aún no validada por BLE.");
+    const auto cmd=countdownPacket(seconds);readBlock();writeBlock(cmd);
+}
+MacroBytes Protocol::readMacro(unsigned slot){
+    if(io.mode()==Mode::Bluetooth)throw std::runtime_error("Respuesta macro sin cabecera: BLE pendiente.");
+    MacroBytes raw{};
+    for(unsigned page=0;page<4;++page){
+        const auto req=macroReadPacket(slot,page);const auto reply=query(req);
+        if(reply==req||looksLikeStatus(reply))throw std::runtime_error("Respuesta macro inesperada o eco.");
+        std::copy(reply.begin(),reply.end(),raw.begin()+64*page);
+    }
+    return raw;
+}
+bool Protocol::applyMacro(unsigned slot,const MacroBytes& snapshot,const MacroBytes& draft){
+    const auto packets=macroWritePackets(slot,draft);
+    const auto expected=decodeMacro(draft);decodeMacro(snapshot);
+    const auto before=readMacro(slot);if(before!=snapshot||readMacro(slot)!=before)throw std::runtime_error("Macro cambió o lectura inconsistente; vuelve a leer.");
+    if(decodeMacro(before)==expected)return false;
+    for(const auto& packet:packets)writeBlock(packet);
+    io.delay(500);
+    const auto after=readMacro(slot);if(decodeMacro(after)!=expected||readMacro(slot)!=after)throw std::runtime_error("Macro escrita pero no verificada; no se repite automáticamente.");
+    return true;
+}
+Block Protocol::readTftVersion(){
+    if(io.mode()!=Mode::Receiver)throw std::runtime_error("Consulta TFT exclusiva de la base.");
+    const Block request{0xAD,0,0,0,0,0,0,0x52};
+    io.send(pack(request));io.delay(5);
+    const auto b=receive();
+    if(b[0]!=0xAD||b==request)throw std::runtime_error("Respuesta AD inválida o eco de consulta.");
+    const auto oled=readLe16(b,1),flash=readLe16(b,3);
+    if((oled==0||oled==0xFFFF)&&(flash==0||flash==0xFFFF))throw std::runtime_error("Versiones TFT/flash no confirmadas.");
+    return b;
 }
 void Protocol::syncClock(unsigned y,unsigned m,unsigned d,unsigned h,unsigned min,unsigned s) { if(io.mode()!=Mode::Receiver)throw std::runtime_error("Reloj exclusivo de la base.");io.send(clockPacket(y,m,d,h,min,s)); }
 }

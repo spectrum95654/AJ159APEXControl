@@ -35,7 +35,7 @@ std::wstring execute(const std::wstring& cmd,int hz,Mode mode,int* observedRate,
     if(observedBattery)observedBattery->reset();
     if(cmd==L"--enable-clock-task"){enableClockTask();return L"Tarea activada. Se ejecuta al iniciar sesión, reanudar y desbloquear. Usa Sincronizar ahora para la primera prueba.";}
     if(cmd==L"--disable-clock-task"){disableClockTask();return L"Tarea AJ159APEXControl eliminada (o ya ausente).";}
-    if(cmd!=L"--list"&&cmd!=L"--sync-clock"&&cmd!=L"--get-rate"&&cmd!=L"--set-rate"&&cmd!=L"--status"&&cmd!=L"--diagnostic"&&cmd!=L"--get-d3"&&cmd!=L"--get-dpi"&&cmd!=L"--get-buttons"&&cmd!=L"--get-profile"&&cmd!=L"--diagnostic-all"&&cmd!=L"--set-debounce"&&cmd!=L"--set-profile"&&cmd!=L"--set-dpi1"&&cmd!=L"--mute-forward"&&cmd!=L"--restore-forward"&&cmd!=L"--firmware"&&cmd!=L"--identity"&&cmd!=L"--device-info") throw std::runtime_error("Comando desconocido.");
+    if(cmd!=L"--list"&&cmd!=L"--sync-clock"&&cmd!=L"--get-rate"&&cmd!=L"--set-rate"&&cmd!=L"--status"&&cmd!=L"--diagnostic"&&cmd!=L"--get-d3"&&cmd!=L"--get-dpi"&&cmd!=L"--get-buttons"&&cmd!=L"--get-profile"&&cmd!=L"--diagnostic-all"&&cmd!=L"--set-debounce"&&cmd!=L"--set-profile"&&cmd!=L"--set-dpi1"&&cmd!=L"--mute-forward"&&cmd!=L"--restore-forward"&&cmd!=L"--firmware"&&cmd!=L"--identity"&&cmd!=L"--device-info"&&cmd!=L"--tft-info") throw std::runtime_error("Comando desconocido.");
     // Reject unsupported operations before opening an HID handle.
     if(cmd==L"--status"&&!supportsBattery(mode))return L"USB cableado: batería no disponible.";
     if((cmd==L"--get-rate"&&!supportsRate(mode))||(cmd==L"--set-rate"&&!supportsRate(mode,hz)))throw std::runtime_error("Frecuencia no habilitada en este transporte.");
@@ -49,13 +49,18 @@ std::wstring execute(const std::wstring& cmd,int hz,Mode mode,int* observedRate,
             s<<L"\r\nInstancia: "<<d.instance<<L"\r\nRuta: "<<d.path<<L"\r\n\r\n";
         }return s.str();
     }
-    if(cmd==L"--sync-clock")mode=Mode::Receiver;
+    if(cmd==L"--sync-clock"||cmd==L"--tft-info")mode=Mode::Receiver;
     Hid h(mode);Protocol p(h);
+    if(cmd==L"--tft-info"){
+        const auto b=p.readTftVersion();
+        const auto version=[](unsigned v){return v==0||v==0xFFFF?std::wstring(L"No confirmada"):std::to_wstring(v);};
+        return L"Base TFT (AD, solo lectura)\r\nTFT: "+version(readLe16(b,1))+L"\r\nFlash: "+version(readLe16(b,3))+L"\r\nValores enteros brutos; formato comercial pendiente de validar.\r\n"+hexBlock(b);
+    }
     const std::wstring transport=modeName(mode);
     const auto changed=[](bool v){return v?L"VERIFICADO por relectura.":L"Ya configurado; sin escritura.";};
     if(cmd==L"--set-debounce"){if(hz<1||hz>10)throw std::runtime_error("Debounce: 1-10 ms.");return changed(p.setDebounce(static_cast<unsigned>(hz)));}
     if(cmd==L"--set-profile"){if(hz<1||hz>8)throw std::runtime_error("Perfil: 1-8.");return changed(p.setProfile(static_cast<unsigned>(hz-1)));}
-    if(cmd==L"--set-dpi1"){if(hz<400||hz>12800||hz%50)throw std::runtime_error("Prueba DPI 1: 400-12800, pasos de 50.");return changed(p.setDpi(0,static_cast<unsigned>(hz)));}
+    if(cmd==L"--set-dpi1"){if(hz<0||!validDpi(static_cast<unsigned>(hz)))throw std::runtime_error("DPI 1: 50-42000, pasos de 50.");return changed(p.setDpi(0,static_cast<unsigned>(hz)));}
     if(cmd==L"--mute-forward"||cmd==L"--restore-forward")return changed(p.setForward(cmd==L"--mute-forward"));
     std::optional<Block> lastStatus;
     const auto identityText=[&](){const auto b=p.identity();return L"Identificador interno candidato: ID"+std::to_wstring(decodeIdentity(b))+L"\r\n8F (identidad):\r\n"+hexBlock(b);};
