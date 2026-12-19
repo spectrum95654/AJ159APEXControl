@@ -19,6 +19,11 @@
 #include "GDIGrid.hpp"
 #include "GDIDialog.hpp"
 #include "GDIToast.hpp"
+#include "GDILoading.hpp"
+#include "GDIPopup.hpp"
+#include "GDIPredator.hpp"
+#include "GDIResources.hpp"
+#include <thread>
 #include <filesystem>
 #include <windows.h>
 #include <dbt.h>
@@ -39,8 +44,8 @@ namespace {
 using aj159apexcontrol::widen;
 constexpr int Apply=102, Rate=108, ModeBox=118, FactoryReset=IDC_FACTORY_RESET, RefreshButton=130, RateLabel=131, Credits=132, TransportLabel=135;
 using aj159apexcontrol::Mode;
-HWND combo=nullptr,modeBox=nullptr,connection=nullptr,batteryLabel=nullptr,dpiLabel=nullptr,lodLabel=nullptr;
-constexpr int CompactWidth=640, ClientHeight=480;
+HWND combo=nullptr,connection=nullptr,batteryLabel=nullptr,dpiLabel=nullptr,lodLabel=nullptr;
+constexpr int CompactWidth=660, ClientHeight=480;
 constexpr int NavBase=150, ThemeButton=156, ProfileBox=157, PageHint=158, ScrollId=160;
 using namespace gdi_engine;
 using aj159apexcontrol::EditorPage;
@@ -51,8 +56,13 @@ std::array<EditorPage,5> pages{};
 HWND viewport=nullptr,profileBox=nullptr,pageHint=nullptr;
 
 HFONT uiFont=nullptr;
-bool dark=false,baseAvailable=false,refreshing=false,created=false;
-int currentPage=0,lastModeSelection=0;
+bool dark=false,baseAvailable=false,refreshing=false,created=false,loading=true;
+std::thread startupWorker; aj159apexcontrol::Devices startupDevices,headerDevices; std::wstring startupError;
+HWND metricsWindow=nullptr; bool refreshAfterStartup=false;
+constexpr UINT StartupFinished=WM_APP+3,StartupPhase=WM_APP+4;
+const wchar_t* startupLabel=L"Sincronizando reloj TFT…";
+RECT loadingRing(HWND w){RECT r{};GetClientRect(w,&r);auto n=scale(34,window_dpi(w));const int x=(r.right-n)/2,y=(r.bottom-n)/2-scale(15,window_dpi(w));return {x,y,x+n,y+n};}
+int currentPage=0;
 std::optional<unsigned> observedProfile;
 std::wstring settingsPath;
 void layout(HWND w);
@@ -88,24 +98,43 @@ void showDpiLod(const aj159apexcontrol::Devices& d){
     SetWindowTextW(dpiLabel,dpi.c_str());SetWindowTextW(lodLabel,lod.c_str());
 }
 void selectRate(int hz);
-bool refreshDevices(HWND w,bool manualStatus=false){
+LRESULT CALLBACK metricsProc(HWND h,UINT m,WPARAM wp,LPARAM lp,UINT_PTR id,DWORD_PTR){
+    if(m==WM_NCDESTROY){RemoveWindowSubclass(h,metricsProc,id);return DefSubclassProc(h,m,wp,lp);}
+    if(m==WM_NCHITTEST)return HTTRANSPARENT;
+    if(m==WM_ERASEBKGND)return 1;
+    if(m==gdi_engine_theme_changed()){InvalidateRect(h,nullptr,FALSE);return 0;}
+    if(m==WM_PAINT){PaintScope ps(h);paint_frame(h,ps.dc(),[&](HDC dc){RECT b{};GetClientRect(h,&b);auto t=theme_for_window(h);auto dpi=window_dpi(h);auto px=[dpi](int n){return scale(n,dpi);};fill(dc,b,t.background);GdiOwner<HFONT> f(create_font(dpi));DrawContext c(dc,dpi,t);
+        struct Metric {Glyph glyph;std::wstring text;bool battery=false;};std::array<Metric,5> ms{};unsigned n=0;
+        if(headerDevices.active){auto mode=*headerDevices.active;ms[n++]={mode==Mode::Receiver?Glyph::Radio:mode==Mode::Cable?Glyph::Usb:Glyph::Bluetooth,mode==Mode::Receiver?L"2.4 GHz":mode==Mode::Cable?L"USB":L"BT"};
+          if(headerDevices.battery&&aj159apexcontrol::supportsBattery(mode))ms[n++]={Glyph::Count,std::to_wstring(*headerDevices.battery)+L"%",true};
+          if(headerDevices.dpi)ms[n++]={Glyph::Crosshair,std::to_wstring(headerDevices.dpi->x)+(headerDevices.dpi->x==headerDevices.dpi->y?L"":L"/"+std::to_wstring(headerDevices.dpi->y))};
+          if(headerDevices.rate&&aj159apexcontrol::supportsRate(mode))ms[n++]={Glyph::Activity,std::to_wstring(*headerDevices.rate)+L" Hz"};
+          if(headerDevices.lod&&*headerDevices.lod<3){constexpr const wchar_t* l[]={L"0,7 mm",L"1 mm",L"2 mm"};ms[n++]={Glyph::LiftOff,l[*headerDevices.lod]};}
+        }else {c.text(b,loading?L"Detectando…":L"Sin mouse",f.get(),t.muted,DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_NOPREFIX);return;}
+        DcState guard(dc);if(!guard)return;SelectObject(dc,f.get());std::array<int,5> widths{};int total=0;for(unsigned i=0;i<n;++i){SIZE a{};GetTextExtentPoint32W(dc,ms[i].text.c_str(),static_cast<int>(ms[i].text.size()),&a);widths[i]=px(18)+a.cx;total+=widths[i]+(i?px(7):0);}
+        int x=std::max(0,(static_cast<int>(b.right)-total)/2);for(unsigned i=0;i<n;++i){if(x+widths[i]>b.right)break;const auto cy=b.bottom/2;if(ms[i].battery)draw_predator(dc,x+px(7),cy,px(14),PredatorGlyph::ExtraBatteryLevel,t.text,t.background,*headerDevices.battery);else draw_ui_glyph(dc,x+px(7),cy,px(14),ms[i].glyph,t.text,t.background);c.text({x+px(18),0,x+widths[i],b.bottom},ms[i].text.c_str(),f.get(),t.text);x+=widths[i]+px(7);}
+    });return 0;}
+    return DefSubclassProc(h,m,wp,lp);
+}
+
+bool refreshDevices(HWND w,bool manualStatus=false,const aj159apexcontrol::Devices* prepared=nullptr){
     if(tftBusy()||refreshing)return true;
     refreshing=true;struct RefreshGuard{~RefreshGuard(){refreshing=false;}} guard;
     const auto previous=active;const auto previousProfile=observedProfile;
-    const auto n=SendMessageW(modeBox,CB_GETCURSEL,0,0);
+    const auto n=0;
     aj159apexcontrol::Devices devices;
     std::wstring status;
     try{
-        devices=aj159apexcontrol::detectDevices(n==0,manualStatus);
+        devices=prepared?*prepared:aj159apexcontrol::detectDevices(n==0,manualStatus);
         if(n==0)active=devices.active;
         else {const auto mode=n==1?Mode::Receiver:n==2?Mode::Cable:Mode::Bluetooth;
             active=devices.count[static_cast<unsigned>(mode)]==1?std::optional<Mode>(mode):std::nullopt;}
-        status=active?std::wstring(aj159apexcontrol::modeName(*active)):devices.ambiguous?L"Varias interfaces; selección manual":L"Sin respuesta; mueve el mouse";
+        status=active?std::wstring(aj159apexcontrol::modeName(*active)):devices.ambiguous?L"Varias interfaces; desconecta las que no uses":L"Sin respuesta; mueve el mouse";
         status+=devices.base()?L" | Base: conectada":L" | Base: no disponible";
     }catch(const std::exception& e){active.reset();status=L"Detección: "+widen(e.what());}
     SetWindowTextW(connection,status.c_str());
     const bool updateDetails=manualStatus||previous!=active;
-    if(active&&((n!=0&&updateDetails)||(n==0&&!manualStatus&&previous!=active))){
+    if(!prepared&&active&&((n!=0&&updateDetails)||(n==0&&!manualStatus&&previous!=active))){
         try{auto summary=aj159apexcontrol::readDeviceSummary(*active);devices.battery=summary.battery;devices.rate=summary.rate;devices.lod=summary.lod;devices.dpi=summary.dpi;devices.profile=summary.profile;}
         catch(const std::exception&){devices.battery.reset();devices.rate.reset();devices.lod.reset();devices.dpi.reset();devices.profile.reset();}
     }
@@ -113,10 +142,14 @@ bool refreshDevices(HWND w,bool manualStatus=false){
     if(updateDetails||!active)showDpiLod(devices);
     const bool rate=active&&aj159apexcontrol::supportsRate(*active);
     if(previous!=active||SendMessageW(combo,CB_GETCOUNT,0,0)==0){
-        SendMessageW(combo,CB_RESETCONTENT,0,0);
-        if(rate)for(int hz:aj159apexcontrol::Rates){if(!aj159apexcontrol::supportsRate(*active,hz))continue;auto t=std::to_wstring(hz);SendMessageW(combo,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(t.c_str()));}
+        std::vector<std::wstring> values;std::vector<const wchar_t*> labels;
+        if(rate)for(int hz:aj159apexcontrol::Rates)if(aj159apexcontrol::supportsRate(*active,hz))values.push_back(std::to_wstring(hz));
+        for(const auto& v:values)labels.push_back(v.c_str());
+        replace_dropdown_items(combo,labels.data(),static_cast<int>(labels.size()),-1);
     }
     if(rate&&(updateDetails||SendMessageW(combo,CB_GETCURSEL,0,0)==CB_ERR))selectRate(devices.rate.value_or(0));
+    if(!updateDetails&&active==headerDevices.active){if(!devices.dpi)devices.dpi=headerDevices.dpi;if(!devices.rate)devices.rate=headerDevices.rate;if(!devices.lod)devices.lod=headerDevices.lod;if(!devices.battery)devices.battery=headerDevices.battery;}
+    headerDevices=devices;headerDevices.active=active;if(metricsWindow)InvalidateRect(metricsWindow,nullptr,FALSE);
     baseAvailable=devices.base();
     if(!active)observedProfile.reset();else if(devices.profile)observedProfile=devices.profile;
     if(previous!=active&&!devices.profile)observedProfile.reset();
@@ -126,7 +159,7 @@ bool refreshDevices(HWND w,bool manualStatus=false){
     if(created)updatePage(w);
     return previous==active;
 }
-void show(const std::wstring& s){if(s.empty())return;auto owner=GetAncestor(modeBox,GA_ROOT);if(!owner)return;
+void show(const std::wstring& s){if(s.empty())return;auto owner=GetAncestor(combo,GA_ROOT);if(!owner)return;
     const bool error=s.rfind(L"ERROR:",0)==0;
     if(error||s.size()>240){notice.close();aj159apexcontrol::uiMessage(owner,s.c_str(),L"Ajazz AJ159APEX",MB_OK|(error?MB_ICONERROR:MB_ICONINFORMATION));return;}
     FloatingNoticeConfig c{};c.title=L"Ajazz AJ159APEX";c.message=s.c_str();c.position=NoticePosition::TopRight;c.duration_ms=3500;c.auto_height=true;notice.show(owner,c);
@@ -179,7 +212,7 @@ void updatePage(HWND w){
     }
     for(int i=0;i<5;++i)set_action_presentation(GetDlgItem(w,NavBase+i),navPresentation(i));
     if(currentPage<5){
-        SetWindowTextW(pageHint,!available?(currentPage==4?L"Conecta la base TFT por USB.":L"Conecta o mueve el mouse y pulsa Actualizar."):L"No se pudo crear el editor.");
+        SetWindowTextW(pageHint,!available?(currentPage==4?L"Conecta la base TFT por USB.":L"Conecta o mueve el mouse. Pulsa Reintentar."):L"No se pudo crear el editor.");
         if(pages[currentPage].window){EnableWindow(pages[currentPage].window,available);ShowWindow(pages[currentPage].window,available?SW_SHOW:SW_HIDE);}
     }
     layout(w);
@@ -195,23 +228,24 @@ void layout(HWND w){
     const int W=r.right,H=r.bottom,margin=px(10),inner=W-2*margin;
     auto pos=[&](int id,int x,int y,int a,int b){if(auto h=GetDlgItem(w,id))place(h,x,y,a,b);};
     header.place(W,dpi);
-    const int top=header.content_top()+px(3);
-    pos(TransportLabel,margin,top,px(61),px(26));pos(ModeBox,margin+px(62),top,px(125),px(27));
-    place(connection,margin+px(191),top, std::max(px(50),inner-px(364)),px(26));
-    pos(ProfileBox,W-margin-px(168),top,px(81),px(27));pos(RefreshButton,W-margin-px(82),top,px(82),px(27));
-    place(batteryLabel,margin,top+px(27),px(110),px(17));place(dpiLabel,margin+px(118),top+px(27),px(160),px(17));place(lodLabel,margin+px(284),top+px(27),px(140),px(17));
-    const int navY=top+px(46),navH=px(42),gap=px(4);
+    if(metricsWindow){const int left=px(174),right=W-px(96);place(metricsWindow,left,0,std::max(1,right-left),px(header_height));}
+    if(loading){for(int i=0;i<5;++i)showControl(w,NavBase+i,false);for(int id:{TransportLabel,ModeBox,RefreshButton,RateLabel,Rate,Apply,ProfileBox,PageHint})showControl(w,id,false);for(auto h:{connection,batteryLabel,dpiLabel,lodLabel,viewport})ShowWindow(h,SW_HIDE);pageScroll.set_range(0,1);if(loading_animation_active(w))set_loading_animation(w,true,loadingRing(w));InvalidateRect(w,nullptr,FALSE);return;}
+    for(int i=0;i<5;++i)showControl(w,NavBase+i,true);
+    const int top=px(header_height)+px(4);
+    for(int id:{TransportLabel,ModeBox,RefreshButton})showControl(w,id,false);
+    for(auto h:{connection,batteryLabel,dpiLabel,lodLabel})ShowWindow(h,SW_HIDE);
+    const int navY=top,navH=px(42),gap=px(4);
     for(int i=0;i<5;++i){const int x=margin+(inner+gap)*i/5;const int right=margin+(inner+gap)*(i+1)/5-gap;pos(NavBase+i,x,navY,right-x,navH);}
-    int y=navY+navH+px(6);const bool general=currentPage==2,rate=active&&aj159apexcontrol::supportsRate(*active);
-    for(int id:{RateLabel,Rate,Apply})showControl(w,id,general&&rate);
-    if(general&&rate){pos(RateLabel,margin,y,px(170),px(26));pos(Rate,margin+px(172),y,px(106),px(27));pos(Apply,margin+px(285),y,px(128),px(27));y+=px(29);}
+    int y=navY+navH+px(6);showControl(w,ProfileBox,currentPage==0&&active.has_value());if(currentPage==0){pos(ProfileBox,W-margin-px(108),y,px(108),px(24));}const bool general=currentPage==2,rate=active&&aj159apexcontrol::supportsRate(*active);
+    for(int id:{RateLabel,Rate})showControl(w,id,general&&rate);showControl(w,Apply,false);
+    if(general&&rate){pos(RateLabel,margin,y,px(170),px(24));pos(Rate,margin+px(172),y,px(106),px(24));y+=px(30);}
     const int bottom=H-px(6);const int area=std::max(px(40),bottom-y);
     const bool editor=currentPage<5&&pages[currentPage].window&&IsWindowEnabled(pages[currentPage].window);
     ShowWindow(viewport,editor?SW_SHOW:SW_HIDE);ShowWindow(pageHint,!editor?SW_SHOW:SW_HIDE);
     place(pageHint,margin,y,inner,px(38));
     if(editor){RECT pr{};GetWindowRect(pages[currentPage].window,&pr);const int ph=pr.bottom-pr.top;
         pageScroll.set_range(ph,area,px(28));const int scrollW=pageScroll.visible()?px(16):0;
-        place(viewport,margin,y,inner-scrollW,area);pageScroll.place(W-margin-px(14),y,area,dpi);positionPage();
+        place(viewport,margin,y,inner-scrollW,area);if(currentPage==0)SetWindowPos(profileBox,HWND_TOP,W-margin-px(108)-scrollW,y,px(108),px(24),SWP_NOACTIVATE);pageScroll.place(W-margin-px(14),y,area,dpi);positionPage();
     }else{pageScroll.set_range(0,1);}
     InvalidateRect(w,nullptr,FALSE);
 }
@@ -221,74 +255,78 @@ LRESULT CALLBACK viewportProc(HWND w,UINT m,WPARAM wp,LPARAM lp){
 }
 LRESULT CALLBACK wnd(HWND w,UINT m,WPARAM wp,LPARAM lp){
     LRESULT frameResult=0;if(window_frame_message(w,m,wp,lp,frameResult))return frameResult;
-    if(m==gdi_engine_theme_changed()){dark=wp!=0;header.set_dark(dark);header.invalidate_button(0);apply_window_frame(w,dark);InvalidateRect(w,nullptr,TRUE);return 0;}
+    if(m==gdi_engine_theme_changed()){
+        dark=wp!=0;header.set_dark(dark);header.invalidate_button(0);apply_window_frame(w,dark);
+        static bool applying=false;if(!applying){applying=true;auto t=window_theme(dark);if(!dark)t.background=RGB(255,255,255);set_window_palette(w,t);applying=false;}
+        set_container_background(w,theme_for_window(w).background);pageScroll.set_theme(theme_for_window(w));RedrawWindow(w,nullptr,nullptr,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);return 0;}
     switch(m){case WM_CREATE:{
     settingsPath=themePath();dark=!settingsPath.empty()&&GetPrivateProfileIntW(L"UI",L"Dark",0,settingsPath.c_str())!=0;
     set_window_theme(w,dark);apply_window_frame(w,dark);uiFont=create_font(window_dpi(w));
     const HeaderButton hb[]={{ThemeButton,L"Cambiar tema",HeaderCommand::Action,themeIcon},{Credits,L"Créditos",HeaderCommand::Action,infoIcon},{0,L"Cerrar",HeaderCommand::Close}};
     if(!header.create(w,{L"Ajazz AJ159APEX",L"",LoadIconW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(IDI_APP_ICON)),dark,hb,3}))return -1;
+    metricsWindow=CreateWindowExW(0,L"STATIC",L"",WS_CHILD|WS_VISIBLE,0,0,1,1,header.hwnd(),nullptr,GetModuleHandleW(nullptr),nullptr);if(!metricsWindow||!SetWindowSubclass(metricsWindow,metricsProc,1,0))return -1;
     control(w,L"STATIC",L"Transporte",0,0,0,1,1,TransportLabel);
-    modeBox=control(w,L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_TABSTOP,0,0,1,1,ModeBox);
-    for(const auto* text:{L"Automático",L"2.4 GHz",L"USB cableado",L"Bluetooth LE"})SendMessageW(modeBox,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(text));SendMessageW(modeBox,CB_SETCURSEL,0,0);
     connection=control(w,L"STATIC",L"Detectando...",SS_CENTERIMAGE|SS_ENDELLIPSIS,0,0,1,1);
     batteryLabel=control(w,L"STATIC",L"Batería: —",SS_LEFT,0,0,1,1);
     dpiLabel=control(w,L"STATIC",L"DPI: —",SS_LEFT,0,0,1,1);lodLabel=control(w,L"STATIC",L"LOD: —",SS_LEFT,0,0,1,1);ShowWindow(batteryLabel,SW_HIDE);
     profileBox=control(w,L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_TABSTOP,0,0,1,1,ProfileBox);for(unsigned i=1;i<=8;++i){auto name=L"Perfil "+std::to_wstring(i);SendMessageW(profileBox,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(name.c_str()));}EnableWindow(profileBox,FALSE);
-    control(w,L"BUTTON",L"Actualizar",WS_TABSTOP,0,0,1,1,RefreshButton);
     for(int i=0;i<5;++i){auto h=create_action_button(w,NavBase+i,navNames[i],navPresentation(i));if(!h)return -1;if(uiFont)SendMessageW(h,WM_SETFONT,reinterpret_cast<WPARAM>(uiFont),FALSE);}
     WNDCLASSW vc{};vc.lpfnWndProc=viewportProc;vc.hInstance=GetModuleHandleW(nullptr);vc.lpszClassName=L"AJ159APEXControl.Viewport";RegisterClassW(&vc);
     viewport=CreateWindowExW(WS_EX_CONTROLPARENT,vc.lpszClassName,L"",WS_CHILD|WS_CLIPCHILDREN|WS_CLIPSIBLINGS,0,0,1,1,w,nullptr,vc.hInstance,nullptr);
     if(!viewport||!pageScroll.create(w,ScrollId,Axis::Vertical,theme_for_window(w)))return -1;
-    pageHint=control(w,L"STATIC",L"Detectando...",SS_CENTERIMAGE,0,0,1,1,PageHint);
+    pageHint=control(w,L"BUTTON",L"Detectando...",WS_TABSTOP,0,0,1,1,PageHint);
     control(w,L"STATIC",L"Frecuencia de sondeo (Hz)",SS_CENTERIMAGE,0,0,1,1,RateLabel);
     combo=control(w,L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_TABSTOP,0,0,1,1,Rate);control(w,L"BUTTON",L"Aplicar frecuencia",WS_TABSTOP,0,0,1,1,Apply);
-    if(!combo||!modeBox||!profileBox||!connection||!batteryLabel||!dpiLabel||!lodLabel||!pageHint)return -1;
+    if(!combo||!profileBox||!connection||!batteryLabel||!dpiLabel||!lodLabel||!pageHint)return -1;
     created=true;updatePage(w);
     DEV_BROADCAST_DEVICEINTERFACE_W filter{};filter.dbcc_size=sizeof(filter);filter.dbcc_devicetype=DBT_DEVTYP_DEVICEINTERFACE;HidD_GetHidGuid(&filter.dbcc_classguid);
     notifications=RegisterDeviceNotificationW(w,&filter,DEVICE_NOTIFY_WINDOW_HANDLE);PostMessageW(w,Startup,0,0);return 0;}
 case WM_SIZE:if(wp!=SIZE_MINIMIZED){LiveLayoutScope scope;layout(w);}return 0;
 case WM_DPICHANGED:{const auto r=reinterpret_cast<RECT*>(lp);SetWindowPos(w,nullptr,r->left,r->top,r->right-r->left,r->bottom-r->top,SWP_NOZORDER|SWP_NOACTIVATE);layout(w);return 0;}
-case WM_GETMINMAXINFO:{auto info=reinterpret_cast<MINMAXINFO*>(lp);const auto dpi=window_dpi(w);info->ptMinTrackSize.x=scale(640,dpi);info->ptMinTrackSize.y=scale(480,dpi);return 0;}
+case WM_GETMINMAXINFO:{auto info=reinterpret_cast<MINMAXINFO*>(lp);const auto dpi=window_dpi(w);info->ptMinTrackSize.x=scale(660,dpi);info->ptMinTrackSize.y=scale(480,dpi);return 0;}
 case WM_NOTIFY:{const auto* n=reinterpret_cast<const NMHDR*>(lp);if(n&&n->idFrom==ScrollId&&n->code==GDI_ENGINE_SCROLL_CHANGED){positionPage();return 0;}break;}
 case WM_MOUSEWHEEL:if(currentPage<5&&pageScroll.wheel(GET_WHEEL_DELTA_WPARAM(wp))){positionPage();return 0;}break;
 case WM_ERASEBKGND:return 1;
-case WM_PAINT:{PAINTSTRUCT ps{};auto dc=BeginPaint(w,&ps);if(dc)fill(dc,ps.rcPaint,theme_for_window(w).background);EndPaint(w,&ps);return 0;}
+case WM_PAINT:{PaintScope ps(w);if(ps.dc()){auto t=theme_for_window(w);paint_region(ps.dc(),ps.dirty(),[&](HDC dc){fill(dc,ps.dirty(),t.background);if(loading){auto b=loadingRing(w);auto dpi=window_dpi(w);LoadingStyle st{};paint_loading_indicator(dc,b,dpi,t.accent,t.background,t.border,st,loading_phase(GetTickCount64(),st));RECT text{};GetClientRect(w,&text);text.top=b.bottom+scale(12,dpi);text.bottom=text.top+scale(24,dpi);DrawContext c(dc,dpi,t);c.text(text,startupLabel,uiFont,t.text,DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_NOPREFIX);}});}return 0;}
 case WM_CTLCOLORSTATIC:case WM_CTLCOLOREDIT:case WM_CTLCOLORBTN:{auto t=theme_for_window(w);auto dc=reinterpret_cast<HDC>(wp);auto h=reinterpret_cast<HWND>(lp);auto bg=t.background;SetTextColor(dc,h&&!IsWindowEnabled(h)?t.muted:t.text);SetBkColor(dc,bg);SetDCBrushColor(dc,bg);return reinterpret_cast<LRESULT>(GetStockObject(DC_BRUSH));}
-case WM_CLOSE:if(tftBusy()){MessageBeep(MB_ICONWARNING);return 0;}break;
-case WM_QUERYENDSESSION:return tftBusy()?FALSE:TRUE;
+case WM_CLOSE:if(loading||tftBusy()){MessageBeep(MB_ICONWARNING);return 0;}break;
+case WM_QUERYENDSESSION:return loading||tftBusy()?FALSE:TRUE;
 case Startup:{
-    syncGuiClock();
-    try{aj159apexcontrol::ensureClockTask();}catch(const std::exception& e){show(L"No se pudo registrar el reloj automático: "+widen(e.what()));}
-    MSG pending{};while(PeekMessageW(&pending,w,Refresh,Refresh,PM_REMOVE)){}
-    refreshDevices(w,true);return 0;}
+    set_loading_animation(w,true,loadingRing(w));
+    try{startupWorker=std::thread([w]{try{syncGuiClock();PostMessageW(w,StartupPhase,1,0);try{aj159apexcontrol::ensureClockTask();}catch(const std::exception& e){startupError=L"No se pudo registrar el reloj automático: "+widen(e.what());}PostMessageW(w,StartupPhase,2,0);startupDevices=aj159apexcontrol::detectDevices(true,true);}catch(const std::exception& e){startupError=L"ERROR: "+widen(e.what());}PostMessageW(w,StartupFinished,0,0);});}
+    catch(const std::exception& e){startupError=L"ERROR: "+widen(e.what());PostMessageW(w,StartupFinished,0,0);}return 0;}
+case StartupPhase:startupLabel=wp==1?L"Comprobando inicio automático…":L"Detectando dispositivo…";InvalidateRect(w,nullptr,FALSE);return 0;
+case StartupFinished:{if(startupWorker.joinable())startupWorker.join();set_loading_animation(w,false);loading=false;refreshDevices(w,true,&startupDevices);if(!startupError.empty())show(startupError);if(refreshAfterStartup){refreshAfterStartup=false;PostMessageW(w,Refresh,0,0);}return 0;}
 case WM_DEVICECHANGE:if(wp==DBT_DEVICEARRIVAL||wp==DBT_DEVICEREMOVECOMPLETE||wp==DBT_DEVNODES_CHANGED)PostMessageW(w,Refresh,0,0);break;
 case WM_ACTIVATE:break;
 case aj159apexcontrol::PageLayoutChanged:layout(w);return 0;
 case aj159apexcontrol::PageStatus:if(currentPage<5&&lp&&(pages[currentPage].window==reinterpret_cast<HWND>(wp)||(!pages[currentPage].window&&GetParent(reinterpret_cast<HWND>(wp))==viewport))){const std::wstring text=reinterpret_cast<const wchar_t*>(lp);if(!text.empty()&&text.rfind(L"Leyendo",0)!=0&&text.rfind(L"Enviados",0)!=0&&text.rfind(L"Borrando",0)!=0&&text.rfind(L"Enviando",0)!=0&&text.rfind(L"Combinación capturada",0)!=0&&text!=L"Sin cambios.")show(text);}return 0;
-case aj159apexcontrol::PageChanged:case Refresh:{MSG pending{};while(PeekMessageW(&pending,w,Refresh,Refresh,PM_REMOVE)){}if(IsWindowEnabled(w))refreshDevices(w,true);return 0;}
+case aj159apexcontrol::PageChanged:case Refresh:{if(loading){refreshAfterStartup=true;return 0;}MSG pending{};while(PeekMessageW(&pending,w,Refresh,Refresh,PM_REMOVE)){}if(IsWindowEnabled(w))refreshDevices(w,true);return 0;}
 case WM_COMMAND:
-    if(LOWORD(wp)==ModeBox&&HIWORD(wp)==CBN_SELCHANGE){if(tftBusy()){SendMessageW(modeBox,CB_SETCURSEL,lastModeSelection,0);return 0;}lastModeSelection=static_cast<int>(SendMessageW(modeBox,CB_GETCURSEL,0,0));refreshDevices(w,true);return 0;}
+    if(loading&&LOWORD(wp)!=ThemeButton&&LOWORD(wp)!=Credits)return 0;
     if(LOWORD(wp)==ProfileBox&&HIWORD(wp)==CBN_SELCHANGE){
         auto i=SendMessageW(profileBox,CB_GETCURSEL,0,0);if(tftBusy()||!active||!observedProfile||i<0||i>7){SendMessageW(profileBox,CB_SETCURSEL,observedProfile?static_cast<WPARAM>(*observedProfile):static_cast<WPARAM>(-1),0);return 0;}
         if(static_cast<unsigned>(i)==*observedProfile)return 0;
         if(!refreshDevices(w,true)||!active)return 0;try{aj159apexcontrol::execute(L"--set-profile",static_cast<int>(i)+1,*active);invalidateMousePages();}catch(const std::exception& e){show(L"ERROR: "+widen(e.what()));}refreshDevices(w,true);return 0;
     }
+    if(LOWORD(wp)==Rate&&HIWORD(wp)==CBN_SELCHANGE){if(!tftBusy()&&active){auto i=SendMessageW(combo,CB_GETCURSEL,0,0);wchar_t value[16]{};if(i>=0&&SendMessageW(combo,CB_GETLBTEXT,i,reinterpret_cast<LPARAM>(value))>0){const auto hz=static_cast<int>(wcstol(value,nullptr,10));if(aj159apexcontrol::supportsRate(*active,hz)){perform(L"--set-rate",hz);PostMessageW(w,Refresh,0,0);}}}return 0;}
     if(HIWORD(wp)!=BN_CLICKED)break;
     {const int id=LOWORD(wp);
     if(id==ThemeButton){if(set_window_theme(w,!dark)&&!settingsPath.empty())WritePrivateProfileStringW(L"UI",L"Dark",dark?L"1":L"0",settingsPath.c_str());return 0;}
-    if(id>=NavBase&&id<NavBase+5){if(tftBusy()){MessageBeep(MB_ICONWARNING);return 0;}notice.close();currentPage=id-NavBase;pageScroll.set_position(0);updatePage(w);return 0;}
+    if(id>=NavBase&&id<NavBase+5){if(tftBusy()){MessageBeep(MB_ICONWARNING);return 0;}notice.close();if(currentPage==id-NavBase&&currentPage<4){aj159apexcontrol::destroyEditorPage(pages[currentPage]);refreshDevices(w,true);}currentPage=id-NavBase;pageScroll.set_position(0);updatePage(w);return 0;}
     if(id==Credits){
-        aj159apexcontrol::uiMessage(w,L"AJ159APEXControl v" AJ_VERSION_WIDE L" (x64)\n\n"
-                     L"Abel Elias Ledo Amachi\n"
-                     L"Spectrum Engineer Technologies\n"
-                     L"a.ledo.amachi@gmail.com\n\n"
-                     L"Configurador independiente para AJAZZ AJ159 APEX.\n"
-                     L"C++17 / Win32 nativo.",
-                     L"Cr\u00e9ditos - AJ159APEXControl",MB_OK|MB_ICONINFORMATION);
-        return 0;
+        PopupPanelConfig cfg{};cfg.title=L"Créditos";cfg.width=374;cfg.height=114;
+        cfg.initialize=[](HWND panel,RECT b,unsigned dpi,void*) noexcept {ActionPresentation a{};a.glyph=Action::Close;a.show_icon=true;a.show_text=false;a.layout.radius=6;a.layout.icon_size=12;a.layout.padding=2;auto close=create_action_button(panel,301,L"Cerrar",a);if(!close)return false;place(close,b.right-scale(24,dpi),b.top,scale(24,dpi),scale(24,dpi));return true;};
+        cfg.message=[](HWND panel,UINT m,WPARAM wp,LPARAM,LRESULT& result,void*) noexcept {if(m==WM_COMMAND&&LOWORD(wp)==301){PostMessageW(panel,WM_CLOSE,0,0);result=0;return true;}return false;};
+        cfg.paint=[](HDC dc,RECT b,unsigned dpi,const Theme& t,void*) noexcept {auto px=[dpi](int n){return scale(n,dpi);};GdiOwner<HFONT> f(create_font(dpi)),small(create_font(dpi,11)),slogan(create_font(dpi,13));DrawContext c(dc,dpi,t);
+          c.text({b.left+px(5),b.top,b.right-px(30),b.top+px(24)},L"AJ159APEXControl v" AJ_VERSION_WIDE L" x64",f.get(),t.text);
+          draw_ui_glyph(dc,b.left+px(36),b.top+px(66),px(58),Glyph::Mouse,t.text,t.surface);
+          const wchar_t* lines[]={L"Control integral. Eficiencia nativa.",L"Desarrollado por Abel Elias Ledo Amachi",L"C++ nativo · Win32 · x64 · GDIEngine",L"a.ledo.amachi@gmail.com",L"Proyecto independiente, no afiliado a AJAZZ."};
+          for(int i=0;i<5;++i){const int y=b.top+px(26+15*i);c.text({b.left+px(72),y,b.right-px(2),y+px(15)},lines[i],i==0?slogan.get():i==4?small.get():f.get(),i==0?t.accent:i==4?t.muted:t.text,DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_NOPREFIX);}};
+        show_popup_panel(header.button(1),cfg);return 0;
     }
     if(tftBusy()){MessageBeep(MB_ICONWARNING);return 0;}
-    if(id==RefreshButton){
+    if(id==RefreshButton||id==PageHint){
         // Explicit refresh discards the local draft and reloads the current mouse editor.
         if(currentPage<4)aj159apexcontrol::destroyEditorPage(pages[currentPage]);
         
@@ -317,8 +355,8 @@ case WM_COMMAND:
     }
     case Apply:{auto i=SendMessageW(combo,CB_GETCURSEL,0,0);if(i<0){show(L"Selecciona primero una frecuencia.");return 0;}wchar_t value[16]{};if(SendMessageW(combo,CB_GETLBTEXT,i,reinterpret_cast<LPARAM>(value))>0){const int hz=static_cast<int>(wcstol(value,nullptr,10));if(active&&aj159apexcontrol::supportsRate(*active,hz))perform(L"--set-rate",hz);}return 0;}
     }break;
-case WM_DESTROY:created=false;notice.close();for(auto& p:pages)aj159apexcontrol::destroyEditorPage(p);pageScroll.destroy();header.destroy();if(notifications)UnregisterDeviceNotification(notifications);PostQuitMessage(0);return 0;}return DefWindowProcW(w,m,wp,lp);}
-bool editorGridChild(HWND h){for(auto p=h;p&&p!=viewport;p=GetParent(p)){const int id=GetDlgCtrlID(p);if(id==IDC_BUTTON_MATRIX||id==IDC_MACRO_LIST)return true;}return false;}
+case WM_DESTROY:created=false;set_loading_animation(w,false);if(startupWorker.joinable())startupWorker.join();notice.close();for(auto& p:pages)aj159apexcontrol::destroyEditorPage(p);pageScroll.destroy();header.destroy();if(notifications)UnregisterDeviceNotification(notifications);PostQuitMessage(0);return 0;}return DefWindowProcW(w,m,wp,lp);}
+bool editorGridChild(HWND h){for(auto p=h;p&&p!=viewport;p=GetParent(p)){const int id=GetDlgCtrlID(p);if(id==IDC_TFT_THUMBS||id==IDC_MACRO_LIST)return true;}return false;}
 int gui(HINSTANCE instance,int showCmd){
     INITCOMMONCONTROLSEX controls{sizeof(INITCOMMONCONTROLSEX),ICC_BAR_CLASSES|ICC_STANDARD_CLASSES};if(!InitCommonControlsEx(&controls))return 1;
     WNDCLASSEXW wc{};wc.cbSize=sizeof(wc);wc.lpfnWndProc=wnd;wc.hInstance=instance;wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);wc.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(IDI_APP_ICON));wc.hIconSm=wc.hIcon;wc.lpszClassName=L"AJ159APEXControlWindow";if(!RegisterClassExW(&wc))return 1;

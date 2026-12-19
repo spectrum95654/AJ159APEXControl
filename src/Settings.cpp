@@ -3,6 +3,7 @@
 #include "GDIGrid.hpp"
 #include "GDIAction.hpp"
 #include "GDIControls.hpp"
+#include "GDIDropdown.hpp"
 #include "GDIInput.hpp"
 #include "GDIDialog.hpp"
 #include "GDIColorPicker.hpp"
@@ -15,6 +16,8 @@
 #include "DeviceManager.h"
 #include <algorithm>
 #include <array>
+#include <iterator>
+#include <vector>
 #include <sstream>
 #include <iomanip>
 #include <string>
@@ -26,7 +29,7 @@
 #include <commctrl.h>
 namespace aj159apexcontrol {
 namespace {
-struct State { Mode mode; Editor editor; Block block{}; unsigned profile=0; bool loaded=false; DpiTable dpi{}; unsigned selected=0,category=0,countdown=30; std::array<std::wstring,7> labels{}; };
+struct State { Mode mode; Editor editor; Block block{}; unsigned profile=0; bool loaded=false; DpiTable dpi{}; unsigned selected=0,category=0,countdown=30; unsigned limitIndex=1; std::array<unsigned,8> dpiSliderBaseline{}; gdi_engine::ColorPickerPanel picker; HWND dpiPage=nullptr; unsigned colorRow=0; };
 struct Preset {const wchar_t* label; ButtonAction action;};
 constexpr Preset presets[]={
     {L"Personalizado (4 bytes HEX)",{}},{L"Deshabilitar",{0,0,0,0}},
@@ -59,9 +62,12 @@ void showDpiColor(HWND w,unsigned row,unsigned rgb){
     gdi_engine::set_action_presentation(GetDlgItem(w,IDC_DPI_RGB_BASE+row),a);
 }
 void chooseDpiColor(HWND w,State& s,unsigned row){
-    const auto rgb=s.dpi[row].rgb;
-    const auto picked=gdi_engine::choose_color(GetAncestor(w,GA_ROOTOWNER),{static_cast<unsigned char>(rgb>>16),static_cast<unsigned char>(rgb>>8),static_cast<unsigned char>(rgb)});
-    if(picked){s.dpi[row].rgb=(unsigned(picked->r)<<16)|(unsigned(picked->g)<<8)|unsigned(picked->b);showDpiColor(w,row,s.dpi[row].rgb);}
+    const auto rgb=s.dpi[row].rgb;s.colorRow=row;s.dpiPage=w;
+    auto owner=GetAncestor(w,GA_ROOTOWNER);RECT wr{};GetWindowRect(owner,&wr);MONITORINFO mi{sizeof(mi)};GetMonitorInfoW(MonitorFromWindow(owner,MONITOR_DEFAULTTONEAREST),&mi);
+    gdi_engine::color_model::LedColor initial{static_cast<unsigned char>(rgb>>16),static_cast<unsigned char>(rgb>>8),static_cast<unsigned char>(rgb)};
+    if(s.picker.hwnd()){s.picker.update_color(initial);return;}
+    auto dock=mi.rcWork.right-wr.right>=wr.left-mi.rcWork.left?gdi_engine::ColorPickerDock::Right:gdi_engine::ColorPickerDock::Left;
+    s.picker.open(owner,initial,[](void* p,gdi_engine::color_model::LedColor c){auto& st=*static_cast<State*>(p);if(!st.loaded||!IsWindow(st.dpiPage))return;st.dpi[st.colorRow].rgb=(unsigned(c.r)<<16)|(unsigned(c.g)<<8)|unsigned(c.b);showDpiColor(st.dpiPage,st.colorRow,st.dpi[st.colorRow].rgb);PostMessageW(st.dpiPage,WM_COMMAND,MAKEWPARAM(IDC_APPLY,BN_CLICKED),0);},&s,dock,true);
 }
 std::wstring actionText(const ButtonAction& a){std::wstring s;for(auto v:a){if(!s.empty())s+=L" ";s+=hex(v,2);}return s;}
 ButtonAction parseAction(HWND w){std::wistringstream in(get(w,IDC_VALUE));std::wstring token;ButtonAction a{};for(auto& v:a){if(!(in>>token)||token.size()!=2||token.find_first_not_of(L"0123456789abcdefABCDEF")!=std::wstring::npos)throw std::runtime_error("Introduce exactamente 4 bytes HEX, separados por espacios.");v=static_cast<std::uint8_t>(std::stoul(token,nullptr,16));}if(in>>token)throw std::runtime_error("Demasiados bytes.");if(!validButtonAction(a))throw std::runtime_error("Asignación no validada. Usa una acción conocida.");return a;}
@@ -81,18 +87,20 @@ void dpiEnabled(HWND w,State& s,bool enabled){
     s.loaded=enabled;
     for(unsigned i=0;i<8;++i)dpiRowEnabled(w,i,enabled);
     EnableWindow(GetDlgItem(w,IDC_APPLY),enabled);
-    EnableWindow(GetDlgItem(w,IDC_RESET_DPI),enabled);
+    EnableWindow(GetDlgItem(w,IDC_RESET_DPI),enabled);EnableWindow(GetDlgItem(w,IDC_DPI_LIMIT),enabled);
+}
+constexpr unsigned dpiLimits[]={3000,6000,10000,42000};
+std::wstring dpiSettingsPath(){wchar_t root[32768]{};auto n=GetEnvironmentVariableW(L"LOCALAPPDATA",root,static_cast<DWORD>(std::size(root)));if(!n||n>=std::size(root))return {};return (std::filesystem::path(root)/L"GDIEngineApps"/L"AJ159APEXControl"/L"settings.ini").wstring();}
+void saveDpiLimit(const State& s){auto path=dpiSettingsPath();if(!path.empty())WritePrivateProfileStringW(L"UI",L"DpiLimit",std::to_wstring(s.limitIndex).c_str(),path.c_str());}
+void dpiRange(HWND w,State& s){
+    const auto max=dpiLimits[s.limitIndex];
+    SendDlgItemMessageW(w,IDC_DPI_LIMIT,TBM_SETRANGE,TRUE,MAKELPARAM(0,3));gdi_engine::set_slider(GetDlgItem(w,IDC_DPI_LIMIT),s.limitIndex);set(w,IDC_DPI_LIMIT_VALUE,std::to_wstring(max));
+    for(unsigned i=0;i<8;++i){auto h=GetDlgItem(w,IDC_DPI_X_BASE+i);SendMessageW(h,TBM_SETRANGE,TRUE,MAKELPARAM(1,max/50));const auto n=std::clamp((s.dpi[i].x+25)/50,1u,max/50);gdi_engine::set_slider(h,n);s.dpiSliderBaseline[i]=n;set(w,IDC_DPI_Y_BASE+i,s.dpi[i].x==s.dpi[i].y?std::to_wstring(s.dpi[i].x):std::to_wstring(s.dpi[i].x)+L"/"+std::to_wstring(s.dpi[i].y));}
 }
 void dpiPopulate(HWND w,State& s){
-    s.dpi=readDpiTable(s.block);
-    for(unsigned i=0;i<8;++i){
-        const auto& row=s.dpi[i];
-        CheckDlgButton(w,IDC_DPI_ENABLED_BASE+i,(row.x||row.y)?BST_CHECKED:BST_UNCHECKED);
-        CheckDlgButton(w,IDC_DPI_ACTIVE_BASE+i,s.block[2]==i&&row.x&&row.y?BST_CHECKED:BST_UNCHECKED);
-        set(w,IDC_DPI_X_BASE+i,std::to_wstring(row.x));set(w,IDC_DPI_Y_BASE+i,std::to_wstring(row.y));
-        showDpiColor(w,i,row.rgb);
-    }
-    dpiEnabled(w,s,true);
+    s.dpi=readDpiTable(s.block);unsigned largest=0;for(const auto& row:s.dpi)largest=std::max({largest,row.x,row.y});while(s.limitIndex<3&&dpiLimits[s.limitIndex]<largest)++s.limitIndex;saveDpiLimit(s);
+    for(unsigned i=0;i<8;++i){const auto& row=s.dpi[i];CheckDlgButton(w,IDC_DPI_ENABLED_BASE+i,(row.x&&row.y)?BST_CHECKED:BST_UNCHECKED);CheckDlgButton(w,IDC_DPI_ACTIVE_BASE+i,s.block[2]==i&&row.x&&row.y?BST_CHECKED:BST_UNCHECKED);showDpiColor(w,i,row.rgb);}
+    dpiRange(w,s);dpiEnabled(w,s,true);
 }
 unsigned dpiNumber(HWND w,int id){
     const auto text=get(w,id);
@@ -103,7 +111,7 @@ DpiTable dpiDraft(HWND w,const State& s,unsigned& active){
     auto values=s.dpi;active=8;
     for(unsigned i=0;i<8;++i){
         if(checked(w,IDC_DPI_ENABLED_BASE+i)){
-            values[i].x=dpiNumber(w,IDC_DPI_X_BASE+i);values[i].y=dpiNumber(w,IDC_DPI_Y_BASE+i);
+            const unsigned n=gdi_engine::slider_value(GetDlgItem(w,IDC_DPI_X_BASE+i));if(n!=s.dpiSliderBaseline[i]||!values[i].x||!values[i].y)values[i].x=values[i].y=n*50;
             if(!values[i].x||!values[i].y)throw std::runtime_error("Nivel "+std::to_string(i+1)+": introduce DPI X e Y mayores que cero.");
         }else values[i].x=values[i].y=0;
         if(checked(w,IDC_DPI_ACTIVE_BASE+i)){
@@ -119,10 +127,21 @@ INT_PTR CALLBACK dpiDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     if(msg==WM_INITDIALOG){
         styleEditorPage(w);
         s=reinterpret_cast<State*>(lp);SetWindowLongPtrW(w,DWLP_USER,lp);
-        for(unsigned i=0;i<8;++i)for(int base:{IDC_DPI_X_BASE,IDC_DPI_Y_BASE})SendDlgItemMessageW(w,base+i,EM_SETLIMITTEXT,5,0);
+        auto path=dpiSettingsPath();s->limitIndex=path.empty()?1:std::min(3u,GetPrivateProfileIntW(L"UI",L"DpiLimit",1,path.c_str()));s->dpiPage=w;
         dpiEnabled(w,*s,false);set(w,IDC_CONTEXT,L"Leyendo dispositivo...");PostMessageW(w,WM_COMMAND,MAKEWPARAM(IDC_READ,BN_CLICKED),0);return TRUE;
     }
     if(msg==WM_CLOSE){return TRUE;}
+    if(s&&(msg==WM_DESTROY||(msg==WM_SHOWWINDOW&&!wp)))s->picker.close();
+    if(s&&msg==WM_WINDOWPOSCHANGED&&s->picker.hwnd())s->picker.reposition();
+    if(s&&s->loaded&&msg==WM_HSCROLL){
+        const auto id=GetDlgCtrlID(reinterpret_cast<HWND>(lp));const bool commit=LOWORD(wp)!=TB_THUMBTRACK;
+        if(id==IDC_DPI_LIMIT){const auto k=static_cast<unsigned>(gdi_engine::slider_value(GetDlgItem(w,id)));if(k>3)return TRUE;set(w,IDC_DPI_LIMIT_VALUE,std::to_wstring(dpiLimits[k]));if(!commit)return TRUE;
+            unsigned largest=0;for(auto& row:s->dpi)largest=std::max({largest,row.x,row.y});if(dpiLimits[k]<largest){
+                if(uiMessage(GetAncestor(w,GA_ROOTOWNER),L"Hay niveles guardados por encima del límite. ¿Reducir únicamente los valores que lo superan?",L"Límite DPI",MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)!=IDYES){dpiRange(w,*s);return TRUE;}
+                try{auto values=s->dpi;for(auto& row:values){row.x=std::min(row.x,dpiLimits[k]);row.y=std::min(row.y,dpiLimits[k]);}const auto active=static_cast<unsigned>(s->block[2]);WaitCursor cursor;OperationLock lock;Hid h(s->mode);Protocol p(h);Block verified{};p.applyDpiTable(s->block,values,active,&verified);s->block=verified;s->limitIndex=k;dpiPopulate(w,*s);PostMessageW(GetAncestor(w,GA_ROOT),PageChanged,0,0);}catch(const std::exception& e){dpiRange(w,*s);dpiEnabled(w,*s,false);set(w,IDC_RESULT,L"ERROR: "+widen(e.what())+L". Pulsa nuevamente la pestaña.");}return TRUE;}
+                s->limitIndex=k;saveDpiLimit(*s);dpiRange(w,*s);return TRUE;}
+        if(id>=IDC_DPI_X_BASE&&id<IDC_DPI_X_BASE+8){set(w,IDC_DPI_Y_BASE+id-IDC_DPI_X_BASE,std::to_wstring(50*gdi_engine::slider_value(GetDlgItem(w,id))));if(commit)SendMessageW(w,WM_COMMAND,MAKEWPARAM(IDC_APPLY,BN_CLICKED),0);return TRUE;}
+    }
     if(msg!=WM_COMMAND||!s)return FALSE;
     const int id=LOWORD(wp);if(id==IDCANCEL){return TRUE;}
     if(HIWORD(wp)!=BN_CLICKED)return FALSE;
@@ -138,30 +157,31 @@ INT_PTR CALLBACK dpiDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     if(!s->loaded)return FALSE;
     if(id>=IDC_DPI_ENABLED_BASE&&id<IDC_DPI_ENABLED_BASE+8){
         const auto i=static_cast<unsigned>(id-IDC_DPI_ENABLED_BASE);
-        if(!checked(w,id))CheckDlgButton(w,IDC_DPI_ACTIVE_BASE+i,BST_UNCHECKED);
-        dpiRowEnabled(w,i,true);return TRUE;
+        if(!checked(w,id)&&checked(w,IDC_DPI_ACTIVE_BASE+i)){unsigned j=0;for(;j<8;++j)if(j!=i&&checked(w,IDC_DPI_ENABLED_BASE+j))break;if(j==8){CheckDlgButton(w,id,BST_CHECKED);return TRUE;}CheckDlgButton(w,IDC_DPI_ACTIVE_BASE+i,BST_UNCHECKED);CheckDlgButton(w,IDC_DPI_ACTIVE_BASE+j,BST_CHECKED);}
+        dpiRowEnabled(w,i,true);SendMessageW(w,WM_COMMAND,MAKEWPARAM(IDC_APPLY,BN_CLICKED),0);return TRUE;
     }
     if(id>=IDC_DPI_ACTIVE_BASE&&id<IDC_DPI_ACTIVE_BASE+8){
-        // Checkbox appearance, mutually exclusive selection. No hardware writes.
+        // Radio selection; apply through the verified protocol path.
         const auto i=static_cast<unsigned>(id-IDC_DPI_ACTIVE_BASE);
         for(unsigned j=0;j<8;++j)CheckDlgButton(w,IDC_DPI_ACTIVE_BASE+j,j==i?BST_CHECKED:BST_UNCHECKED);
-        return TRUE;
+        SendMessageW(w,WM_COMMAND,MAKEWPARAM(IDC_APPLY,BN_CLICKED),0);return TRUE;
     }
     if(id>=IDC_DPI_RGB_BASE&&id<IDC_DPI_RGB_BASE+8){
         try{chooseDpiColor(w,*s,static_cast<unsigned>(id-IDC_DPI_RGB_BASE));}catch(const std::exception& e){set(w,IDC_RESULT,L"ERROR: "+widen(e.what()));}return TRUE;
     }
     if(id==IDC_RESET_DPI){
-        try{WaitCursor cursor;OperationLock lock;Hid h(s->mode);Protocol p(h);Block verified{};const bool changed=p.resetDpi(s->block,&verified);s->block=verified;dpiPopulate(w,*s);set(w,IDC_RESULT,changed?L"DPI restaurados.":L"Sin cambios.");PostMessageW(GetAncestor(w,GA_ROOT),PageChanged,0,0);}catch(const std::exception& e){dpiEnabled(w,*s,false);set(w,IDC_RESULT,L"ERROR: "+widen(e.what())+L". Pulsa Actualizar.");}return TRUE;
+        if(uiMessage(GetAncestor(w,GA_ROOTOWNER),L"¿Restaurar los DPI del perfil activo?",L"Restaurar DPI",MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)!=IDYES)return TRUE;
+        try{WaitCursor cursor;OperationLock lock;Hid h(s->mode);Protocol p(h);Block verified{};const bool changed=p.resetDpi(s->block,&verified);s->block=verified;dpiPopulate(w,*s);set(w,IDC_RESULT,changed?L"DPI restaurados.":L"Sin cambios.");PostMessageW(GetAncestor(w,GA_ROOT),PageChanged,0,0);}catch(const std::exception& e){dpiEnabled(w,*s,false);set(w,IDC_RESULT,L"ERROR: "+widen(e.what())+L". Pulsa nuevamente la pestaña.");}return TRUE;
     }
     if(id!=IDC_APPLY)return FALSE;
     DpiTable values{};unsigned active=8;
     try{values=dpiDraft(w,*s,active);buildDpiTableWrite(s->block,s->profile,values,active);}
-    catch(const std::exception& e){set(w,IDC_RESULT,L"ERROR: "+widen(e.what()));return TRUE;}
+    catch(const std::exception& e){dpiPopulate(w,*s);set(w,IDC_RESULT,L"ERROR: "+widen(e.what()));return TRUE;}
     try{
         WaitCursor cursor;OperationLock lock;Hid h(s->mode);Protocol p(h);Block verified{};
         const bool changed=p.applyDpiTable(s->block,values,active,&verified);
         s->block=verified;dpiPopulate(w,*s);set(w,IDC_RESULT,changed?L"DPI guardados.":L"Sin cambios.");PostMessageW(GetAncestor(w,GA_ROOT),PageChanged,0,0);
-    }catch(const std::exception& e){dpiEnabled(w,*s,false);set(w,IDC_RESULT,L"ERROR: "+widen(e.what())+L"\r\nPulsa Actualizar.");}
+    }catch(const std::exception& e){dpiEnabled(w,*s,false);set(w,IDC_RESULT,L"ERROR: "+widen(e.what())+L"\r\nPulsa nuevamente la pestaña.");}
     return TRUE;
 }
 constexpr const wchar_t* buttonNames[]={L"1 Izquierdo",L"2 Derecho",L"3 Central",L"4 Delantero",L"5 Trasero",L"8 Rueda arriba",L"9 Rueda abajo"};
@@ -189,27 +209,26 @@ std::wstring actionLabel(const ButtonAction& a){
     return L"Personalizado: "+actionText(a);
 }
 ButtonAction selectedAction(const State& s){ButtonAction a{};std::copy_n(s.block.begin()+4*ApexButtonSlots[s.selected],4,a.begin());return a;}
-void gridText(void* ctx,int row,int col,wchar_t* b,int cap) noexcept {auto& s=*static_cast<State*>(ctx);if(cap<1)return;b[0]=0;if(row<0||row>=7)return;lstrcpynW(b,col==0?buttonNames[row]:s.labels[row].c_str(),cap);}
-void matrixPopulate(HWND w,State& s){for(unsigned i=0;i<7;++i){ButtonAction a{};std::copy_n(s.block.begin()+4*ApexButtonSlots[i],4,a.begin());s.labels[i]=actionLabel(a);}InvalidateRect(GetDlgItem(w,IDC_BUTTON_MATRIX),nullptr,FALSE);}
+void matrixPopulate(HWND w,State& s){set(w,IDC_BUTTON_MATRIX,actionLabel(selectedAction(s)));}
 void selectKey(HWND w,int id,unsigned k){const auto n=SendDlgItemMessageW(w,id,CB_GETCOUNT,0,0);for(LRESULT i=0;i<n;++i)if(SendDlgItemMessageW(w,id,CB_GETITEMDATA,i,0)==k){select(w,id,static_cast<unsigned>(i));return;}select(w,id,0);}
 void buttonPresentation(HWND w,int id,bool selected){ActionPresentation a{};a.show_icon=false;a.selected=selected;a.layout.radius=6;a.layout.padding=2;set_action_presentation(GetDlgItem(w,id),a);}
 void visible(HWND w,int id,bool on){ShowWindow(GetDlgItem(w,id),on?SW_SHOW:SW_HIDE);}
 void buttonLayout(HWND w,const State& s){
     const auto dpi=window_dpi(w);auto px=[dpi](int n){return scale(n,dpi);};
     auto pos=[&](int id,int x,int y,int width,int height){if(auto h=GetDlgItem(w,id))place(h,px(x),px(y),px(width),px(height));};
-    const bool keyboard=s.category==1,rapid=s.category==6;
-    const bool tft=s.category==7;const int bottom=keyboard?334:tft?314:280;
-    SetWindowPos(w,nullptr,0,0,px(590),px(bottom),SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
-    pos(IDC_FACTORY_RESET,6,0,26,24);pos(IDC_CONTEXT,38,3,340,18);pos(IDC_BUTTON_SELECTED,384,3,200,18);
-    pos(IDC_BUTTON_MOUSE,6,26,110,164);pos(IDC_BUTTON_MATRIX,124,26,460,164);
-    constexpr int dots[][2]={{35,47},{79,47},{57,47},{11,70},{11,97},{57,23},{57,72}};
-    for(unsigned i=0;i<7;++i)pos(IDC_BUTTON_DOT_BASE+i,6+dots[i][0]-10,26+dots[i][1]-10,20,20);
-    for(unsigned i=0;i<9;++i){const int left=6+578*static_cast<int>(i)/9;const int right=6+578*static_cast<int>(i+1)/9;pos(IDC_BUTTON_CATEGORY_BASE+i,left,195,right-left-3,24);}
-    pos(IDC_LABEL_ACTION,6,226,70,20);pos(IDC_ACTION,82,223,502,25);pos(IDC_LABEL_VALUE,6,226,70,20);pos(IDC_VALUE,82,223,502,25);
-    if(keyboard){for(unsigned i=0;i<4;++i)pos(IDC_BUTTON_MOD_BASE+i,6+static_cast<int>(i)*73,223,70,24);pos(IDC_BUTTON_KEY_LABEL,6,253,70,20);pos(IDC_KEY_COMBO1,82,250,164,25);pos(IDC_KEY_COMBO2,251,250,164,25);pos(IDC_KEY_COMBO3,420,250,164,25);pos(IDC_BUTTON_CAPTURE_LABEL,6,280,70,20);pos(IDC_KEY_CAPTURE,82,277,502,25);}
-    if(rapid){pos(IDC_BUTTON_KEY_LABEL,6,226,64,20);pos(IDC_KEY_COMBO1,70,223,155,25);pos(IDC_BUTTON_INTERVAL_LABEL,232,226,94,20);pos(IDC_RAPID_INTERVAL,329,223,64,25);pos(IDC_BUTTON_COUNT_LABEL,402,226,92,20);pos(IDC_RAPID_COUNT,497,223,87,25);}
-    if(tft){pos(IDC_COUNTDOWN_LABEL,6,254,70,20);pos(IDC_COUNTDOWN_SECONDS,82,251,330,25);pos(IDC_COUNTDOWN_VALUE,419,254,54,20);pos(IDC_COUNTDOWN_APPLY,480,251,104,25);}
-    pos(IDC_BUTTON_DISABLE,6,bottom-27,112,25);pos(IDC_RESET_BUTTON,124,bottom-27,136,25);pos(IDC_APPLY,454,bottom-27,130,25);
+    const bool keyboard=s.category==1,rapid=s.category==6,tft=s.category==7;
+    const int bottom=keyboard?382:tft?352:322;
+    SetWindowPos(w,nullptr,0,0,px(620),px(bottom),SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
+    pos(IDC_FACTORY_RESET,0,0,26,24);pos(IDC_BUTTON_MOUSE,0,30,165,222);
+    pos(IDC_BUTTON_SELECTED,184,44,436,24);pos(IDC_BUTTON_MATRIX,184,74,436,108);
+    pos(IDC_BUTTON_DISABLE,252,188,96,24);pos(IDC_RESET_BUTTON,354,188,96,24);pos(IDC_APPLY,456,188,96,24);
+    constexpr int dots[][2]={{52,64},{119,64},{86,64},{17,95},{17,132},{86,31},{86,101}};
+    for(unsigned i=0;i<7;++i)pos(IDC_BUTTON_DOT_BASE+i,dots[i][0]-10,30+dots[i][1]-10,20,20);
+    for(unsigned i=0;i<9;++i){const int left=624*static_cast<int>(i)/9;const int right=624*static_cast<int>(i+1)/9;pos(IDC_BUTTON_CATEGORY_BASE+i,left,258,right-left-4,24);}
+    pos(IDC_LABEL_ACTION,0,288,76,24);pos(IDC_ACTION,82,288,538,24);pos(IDC_LABEL_VALUE,0,288,76,24);pos(IDC_VALUE,82,288,538,24);
+    if(keyboard){for(unsigned i=0;i<4;++i)pos(IDC_BUTTON_MOD_BASE+i,static_cast<int>(i)*75,288,69,24);pos(IDC_BUTTON_KEY_LABEL,0,318,76,24);pos(IDC_KEY_COMBO1,82,318,175,24);pos(IDC_KEY_COMBO2,263,318,175,24);pos(IDC_KEY_COMBO3,444,318,176,24);pos(IDC_BUTTON_CAPTURE_LABEL,0,348,76,24);pos(IDC_KEY_CAPTURE,82,348,538,24);}
+    if(rapid){pos(IDC_BUTTON_KEY_LABEL,0,288,64,24);pos(IDC_KEY_COMBO1,70,288,145,24);pos(IDC_BUTTON_INTERVAL_LABEL,221,288,90,24);pos(IDC_RAPID_INTERVAL,317,288,70,24);pos(IDC_BUTTON_COUNT_LABEL,393,288,104,24);pos(IDC_RAPID_COUNT,503,288,117,24);}
+    if(tft){pos(IDC_COUNTDOWN_LABEL,0,318,76,24);pos(IDC_COUNTDOWN_SECONDS,82,318,340,24);pos(IDC_COUNTDOWN_VALUE,428,318,60,24);pos(IDC_COUNTDOWN_APPLY,494,318,126,24);}
     PostMessageW(GetAncestor(w,GA_ROOT),PageLayoutChanged,0,0);
 }
 void categoryPopulate(HWND w,State& s,unsigned category,const ButtonAction* current=nullptr){
@@ -228,11 +247,11 @@ void categoryPopulate(HWND w,State& s,unsigned category,const ButtonAction* curr
     for(int id:{IDC_COUNTDOWN_LABEL,IDC_COUNTDOWN_SECONDS,IDC_COUNTDOWN_VALUE,IDC_COUNTDOWN_APPLY}){visible(w,id,category==7);EnableWindow(GetDlgItem(w,id),s.loaded&&s.mode!=Mode::Bluetooth);}
     if(category==7){gdi_engine::set_slider(GetDlgItem(w,IDC_COUNTDOWN_SECONDS),s.countdown);set(w,IDC_COUNTDOWN_VALUE,std::to_wstring(s.countdown)+L" s");}
     if(advanced)set(w,IDC_VALUE,actionText(current?*current:selectedAction(s)));
-    if(choices){SendDlgItemMessageW(w,IDC_ACTION,CB_RESETCONTENT,0,0);int chosen=-1;for(unsigned i=1;i<presetCount+macroActionCount;++i){const auto a=presetAction(i);if(buttonActionCategory(a)!=category)continue;if(!buttonActionAvailable(s.mode,s.selected,a))continue;auto label=presetLabel(i);auto row=SendDlgItemMessageW(w,IDC_ACTION,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(label.c_str()));if(row>=0){SendDlgItemMessageW(w,IDC_ACTION,CB_SETITEMDATA,row,i);if(current&&a==*current)chosen=static_cast<int>(row);}}if(category==7&&chosen<0&&SendDlgItemMessageW(w,IDC_ACTION,CB_GETCOUNT,0,0)>0)chosen=0;SendDlgItemMessageW(w,IDC_ACTION,CB_SETCURSEL,chosen,0);EnableWindow(GetDlgItem(w,IDC_APPLY),s.loaded&&SendDlgItemMessageW(w,IDC_ACTION,CB_GETCOUNT,0,0)>0);}
+    if(choices){std::vector<std::wstring> names;std::vector<unsigned> indices;int chosen=-1;for(unsigned i=1;i<presetCount+macroActionCount;++i){const auto a=presetAction(i);if(buttonActionCategory(a)!=category)continue;if(!buttonActionAvailable(s.mode,s.selected,a))continue;if(current&&a==*current)chosen=static_cast<int>(names.size());names.push_back(presetLabel(i));indices.push_back(i);}if(category==7&&chosen<0&&!names.empty())chosen=0;std::vector<const wchar_t*> ptrs;for(auto& name:names)ptrs.push_back(name.c_str());if(gdi_engine::replace_dropdown_items(GetDlgItem(w,IDC_ACTION),ptrs.data(),static_cast<int>(ptrs.size()),chosen))for(unsigned j=0;j<indices.size();++j)SendDlgItemMessageW(w,IDC_ACTION,CB_SETITEMDATA,j,indices[j]);EnableWindow(GetDlgItem(w,IDC_APPLY),s.loaded&&SendDlgItemMessageW(w,IDC_ACTION,CB_GETCOUNT,0,0)>0);}
     else EnableWindow(GetDlgItem(w,IDC_APPLY),s.loaded);
     buttonLayout(w,s);
 }
-void buttonPopulate(HWND w,State& s){if(!s.loaded)return;const auto a=selectedAction(s);set(w,IDC_BUTTON_SELECTED,std::wstring(buttonNames[s.selected]));grid_select(GetDlgItem(w,IDC_BUTTON_MATRIX),static_cast<int>(s.selected));for(unsigned i=0;i<7;++i)buttonPresentation(w,IDC_BUTTON_DOT_BASE+i,i==s.selected);categoryPopulate(w,s,buttonActionCategory(a),&a);}
+void buttonPopulate(HWND w,State& s){if(!s.loaded)return;const auto a=selectedAction(s);set(w,IDC_BUTTON_SELECTED,L"Función actual · "+std::wstring(buttonNames[s.selected]));matrixPopulate(w,s);for(unsigned i=0;i<7;++i)buttonPresentation(w,IDC_BUTTON_DOT_BASE+i,i==s.selected);categoryPopulate(w,s,buttonActionCategory(a),&a);}
 void buttonsEnabled(HWND w,State& s,bool enabled){s.loaded=enabled;for(int id:{IDC_ACTION,IDC_VALUE,IDC_APPLY,IDC_BUTTON_MATRIX,IDC_KEY_COMBO1,IDC_KEY_COMBO2,IDC_KEY_COMBO3,IDC_KEY_CAPTURE,IDC_RAPID_INTERVAL,IDC_RAPID_COUNT,IDC_RESET_BUTTON,IDC_BUTTON_DISABLE,IDC_COUNTDOWN_SECONDS,IDC_COUNTDOWN_APPLY})EnableWindow(GetDlgItem(w,id),enabled);for(unsigned i=0;i<7;++i)EnableWindow(GetDlgItem(w,IDC_BUTTON_DOT_BASE+i),enabled);for(unsigned i=0;i<9;++i)EnableWindow(GetDlgItem(w,IDC_BUTTON_CATEGORY_BASE+i),enabled);for(unsigned i=0;i<4;++i)EnableWindow(GetDlgItem(w,IDC_BUTTON_MOD_BASE+i),enabled);}
 constexpr UINT CapturedKey=WM_APP+74;
 LRESULT CALLBACK captureProc(HWND h,UINT m,WPARAM wp,LPARAM lp,UINT_PTR id,DWORD_PTR){
@@ -253,8 +272,6 @@ INT_PTR CALLBACK buttonDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     if(msg==WM_INITDIALOG){
         s=reinterpret_cast<State*>(lp);SetWindowLongPtrW(w,DWLP_USER,lp);styleEditorPage(w);
         SendDlgItemMessageW(w,IDC_COUNTDOWN_SECONDS,TBM_SETRANGE,TRUE,MAKELPARAM(1,90));gdi_engine::set_slider(GetDlgItem(w,IDC_COUNTDOWN_SECONDS),s->countdown);
-        auto old=GetDlgItem(w,IDC_BUTTON_MATRIX);RECT r{};GetWindowRect(old,&r);MapWindowPoints(nullptr,w,reinterpret_cast<POINT*>(&r),2);const auto font=SendMessageW(old,WM_GETFONT,0,0);DestroyWindow(old);
-        const GridColumn cols[]={{L"Tecla",118},{L"Función actual",190}};auto grid=create_grid(w,IDC_BUTTON_MATRIX,cols,2,7,gridText,s);if(!grid){set(w,IDC_RESULT,L"No se pudo crear la matriz GDIEngine.");buttonsEnabled(w,*s,false);return TRUE;}GridStyle st{};st.row_height=20;st.header_height=22;st.stretch_last=true;grid_set_style(grid,st);if(font)SendMessageW(grid,WM_SETFONT,font,FALSE);SetWindowPos(grid,nullptr,r.left,r.top,r.right-r.left,r.bottom-r.top,SWP_NOZORDER|SWP_NOACTIVATE);ShowWindow(grid,SW_SHOW);
         for(int id:{IDC_KEY_COMBO1,IDC_KEY_COMBO2,IDC_KEY_COMBO3}){addKey(w,id,0);for(unsigned k=4;k<=0x73;++k)addKey(w,id,k);for(unsigned k=0xE0;k<=0xE7;++k)addKey(w,id,k);select(w,id,0);}
         for(unsigned i=0;i<7;++i)SetWindowPos(GetDlgItem(w,IDC_BUTTON_DOT_BASE+i),HWND_TOP,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE);
         SetWindowSubclass(GetDlgItem(w,IDC_KEY_CAPTURE),captureProc,1,0);SendDlgItemMessageW(w,IDC_VALUE,EM_SETLIMITTEXT,48,0);buttonsEnabled(w,*s,false);categoryPopulate(w,*s,0);set(w,IDC_CONTEXT,L"Leyendo dispositivo...");PostMessageW(w,WM_COMMAND,MAKEWPARAM(IDC_READ,BN_CLICKED),0);return TRUE;
@@ -264,7 +281,7 @@ INT_PTR CALLBACK buttonDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     if(msg==WM_DRAWITEM&&wp==IDC_BUTTON_MOUSE){drawMouse(*reinterpret_cast<const DRAWITEMSTRUCT*>(lp));return TRUE;}
     if(msg==WM_NOTIFY){const auto* n=reinterpret_cast<const NMHDR*>(lp);if(n&&n->idFrom==IDC_BUTTON_MATRIX&&n->code==GDI_ENGINE_GRID_SELECTION&&s->loaded){const auto row=reinterpret_cast<const GridNotification*>(lp)->row;if(row>=0&&row<7){s->selected=static_cast<unsigned>(row);buttonPopulate(w,*s);}return TRUE;}return FALSE;}
     if(msg==WM_HSCROLL&&reinterpret_cast<HWND>(lp)==GetDlgItem(w,IDC_COUNTDOWN_SECONDS)){s->countdown=static_cast<unsigned>(gdi_engine::slider_value(GetDlgItem(w,IDC_COUNTDOWN_SECONDS)));set(w,IDC_COUNTDOWN_VALUE,std::to_wstring(s->countdown)+L" s");return TRUE;}
-    if(msg==CapturedKey&&s->loaded&&s->category==1){unsigned count=0;for(unsigned i=0;i<4;++i){const bool on=(lp&(1<<i))!=0;count+=on;CheckDlgButton(w,IDC_BUTTON_MOD_BASE+i,on?BST_CHECKED:BST_UNCHECKED);}selectKey(w,IDC_KEY_COMBO1,static_cast<unsigned>(wp));selectKey(w,IDC_KEY_COMBO2,0);selectKey(w,IDC_KEY_COMBO3,0);set(w,IDC_KEY_CAPTURE,keyName(static_cast<unsigned>(wp)));set(w,IDC_RESULT,count>2?L"Máximo tres códigos HID.":L"Combinación capturada; pulsa Aplicar cambio.");return TRUE;}
+    if(msg==CapturedKey&&s->loaded&&s->category==1){unsigned count=0;for(unsigned i=0;i<4;++i){const bool on=(lp&(1<<i))!=0;count+=on;CheckDlgButton(w,IDC_BUTTON_MOD_BASE+i,on?BST_CHECKED:BST_UNCHECKED);}selectKey(w,IDC_KEY_COMBO1,static_cast<unsigned>(wp));selectKey(w,IDC_KEY_COMBO2,0);selectKey(w,IDC_KEY_COMBO3,0);set(w,IDC_KEY_CAPTURE,keyName(static_cast<unsigned>(wp)));set(w,IDC_RESULT,count>2?L"Máximo tres códigos HID.":L"Combinación capturada; pulsa Confirmar.");return TRUE;}
     if(msg!=WM_COMMAND||HIWORD(wp)!=BN_CLICKED)return FALSE;const int id=LOWORD(wp);if(id==IDCANCEL)return TRUE;
     if(id==IDC_FACTORY_RESET){PostMessageW(GetAncestor(w,GA_ROOT),WM_COMMAND,MAKEWPARAM(IDC_FACTORY_RESET,BN_CLICKED),0);return TRUE;}
     if(s->loaded&&id>=IDC_BUTTON_DOT_BASE&&id<IDC_BUTTON_DOT_BASE+7){s->selected=id-IDC_BUTTON_DOT_BASE;buttonPopulate(w,*s);return TRUE;}
@@ -282,7 +299,7 @@ INT_PTR CALLBACK buttonDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         if(a[0]==0x0A&&s->mode==Mode::Bluetooth)throw std::runtime_error("Asignación no habilitada por BLE.");
         io=true;WaitCursor cursor;OperationLock lock;Hid h(s->mode);Protocol p(h);const bool changed=id==IDC_RESET_BUTTON?p.resetButton(s->profile,s->block,slot):p.applyButton(s->profile,s->block,slot,a);
         s->block=expected;matrixPopulate(w,*s);buttonPopulate(w,*s);set(w,IDC_RESULT,changed?L"Asignación guardada.":L"Sin cambios.");return TRUE;
-    }catch(const std::exception& e){if(io)buttonsEnabled(w,*s,false);set(w,IDC_RESULT,L"ERROR: "+widen(e.what())+(io?L". Pulsa Actualizar.":L""));return TRUE;}
+    }catch(const std::exception& e){if(io)buttonsEnabled(w,*s,false);set(w,IDC_RESULT,L"ERROR: "+widen(e.what())+(io?L". Pulsa nuevamente la pestaña.":L""));return TRUE;}
 }
 // Native controls represent the same ten D3 fields as the protocol.
 constexpr int generalIds[]={IDC_GEN_DEBOUNCE,IDC_GEN_SCROLL,IDC_GEN_RIPPLE,IDC_GEN_LOD,IDC_GEN_STRAIGHT,IDC_GEN_SLEEP_BT,IDC_GEN_SLEEP_RF,IDC_GEN_DOUBLE,IDC_GEN_BTNWHEEL};
@@ -316,21 +333,21 @@ void sliderValue(HWND w,int id,int label,unsigned value,unsigned max){
     sliderLabel(w,id,label);
 }
 void checkValue(HWND w,int id,unsigned value){
-    SendDlgItemMessageW(w,id,BM_SETSTYLE,value>1?BS_AUTO3STATE:BS_AUTOCHECKBOX,TRUE);
+    // Keep the GDIEngine toggle button style; preserve unknown values if unchanged.
     CheckDlgButton(w,id,value>1?BST_INDETERMINATE:value?BST_CHECKED:BST_UNCHECKED);
 }
 unsigned checkedValue(HWND w,int id,unsigned old){
     const auto state=IsDlgButtonChecked(w,id);
-    return state==BST_INDETERMINATE?old:state==BST_CHECKED?1u:0u;
+    return state==BST_INDETERMINATE?old:state==BST_CHECKED?1u:old>1?old:0u;
 }
 void generalPopulate(HWND w,State& s){
-    SendDlgItemMessageW(w,IDC_GEN_LOD,CB_RESETCONTENT,0,0);
-    option(w,IDC_GEN_LOD,L"0,7 mm",0);option(w,IDC_GEN_LOD,L"1 mm",1);option(w,IDC_GEN_LOD,L"2 mm",2);
+    if(SendDlgItemMessageW(w,IDC_GEN_LOD,CB_GETCOUNT,0,0)==0){option(w,IDC_GEN_LOD,L"0,7 mm",0);option(w,IDC_GEN_LOD,L"1 mm",1);option(w,IDC_GEN_LOD,L"2 mm",2);}
+    for(int id:{IDC_GEN_SLEEP_BT,IDC_GEN_SLEEP_RF})if(SendDlgItemMessageW(w,id,CB_GETCOUNT,0,0)==0){option(w,id,L"Desactivado",0);option(w,id,L"20 s",20);for(unsigned m=1;m<=60;++m)option(w,id,std::to_wstring(m)+L" min",m*60);}
     selectOption(w,IDC_GEN_LOD,settingValue(s.block,Setting::Lod));
     set(w,IDC_GEN_DOUBLE,std::to_wstring(settingValue(s.block,Setting::DoubleClick)));
     set(w,IDC_GEN_BTNWHEEL,std::to_wstring(settingValue(s.block,Setting::ButtonToWheel)));
-    set(w,IDC_GEN_SLEEP_BT,std::to_wstring(settingValue(s.block,Setting::SleepBluetooth)));
-    set(w,IDC_GEN_SLEEP_RF,std::to_wstring(settingValue(s.block,Setting::SleepReceiver)));
+    selectOption(w,IDC_GEN_SLEEP_BT,settingValue(s.block,Setting::SleepBluetooth));
+    selectOption(w,IDC_GEN_SLEEP_RF,settingValue(s.block,Setting::SleepReceiver));
     sliderValue(w,IDC_GEN_DEBOUNCE,IDC_GEN_DEBOUNCE_VALUE,settingValue(s.block,Setting::Debounce),10);
     sliderValue(w,IDC_GEN_SCROLL,IDC_GEN_SCROLL_VALUE,settingValue(s.block,Setting::Scroll),255);
     checkValue(w,IDC_GEN_RIPPLE,settingValue(s.block,Setting::Ripple));
@@ -339,13 +356,7 @@ void generalPopulate(HWND w,State& s){
     set(w,IDC_CONTEXT,std::wstring(modeName(s.mode))+L" | Perfil "+std::to_wstring(s.block[8]+1));
     generalEnabled(w,s,true);
 }
-unsigned sleepNumber(HWND w,int id,unsigned old){
-    const auto text=get(w,id);
-    if(text.empty()||text.size()>5||text.find_first_not_of(L"0123456789")!=std::wstring::npos)throw std::runtime_error("Introduce los segundos de suspensión con números.");
-    const auto value=static_cast<unsigned>(std::stoul(text));
-    if(value!=old&&!validSleep(value))throw std::runtime_error("Suspensión: 0, 20 o múltiplos de 60 hasta 3600 segundos.");
-    return value;
-}
+unsigned sleepNumber(HWND w,int id,unsigned old){const auto value=optionValue(w,id);if(value!=old&&!validSleep(value))throw std::runtime_error("Suspensión no válida.");return value;}
 unsigned parameterNumber(HWND w,int id,unsigned old){
     const auto value=dpiNumber(w,id);
     if(value!=old&&(value<1||value>255))throw std::runtime_error("Parámetro: 1–255.");
@@ -363,7 +374,7 @@ void stageParameters(HWND w,State& s,const GeneralValues& v){
     buildGeneralWrite(s.block,v); // prevalidate without HID IO
     sliderValue(w,IDC_GEN_DEBOUNCE,IDC_GEN_DEBOUNCE_VALUE,v[0],10);sliderValue(w,IDC_GEN_SCROLL,IDC_GEN_SCROLL_VALUE,v[2],255);
     checkValue(w,IDC_GEN_RIPPLE,v[3]);selectOption(w,IDC_GEN_LOD,v[4]);checkValue(w,IDC_GEN_STRAIGHT,v[5]);
-    set(w,IDC_GEN_SLEEP_BT,std::to_wstring(v[6]));set(w,IDC_GEN_SLEEP_RF,std::to_wstring(v[7]));set(w,IDC_GEN_DOUBLE,std::to_wstring(v[8]));set(w,IDC_GEN_BTNWHEEL,std::to_wstring(v[9]));
+    selectOption(w,IDC_GEN_SLEEP_BT,v[6]);selectOption(w,IDC_GEN_SLEEP_RF,v[7]);set(w,IDC_GEN_DOUBLE,std::to_wstring(v[8]));set(w,IDC_GEN_BTNWHEEL,std::to_wstring(v[9]));
 }
 std::wstring backupPath(HWND w,bool save,bool single=false){wchar_t path[32768]{};OPENFILENAMEW of{};of.lStructSize=sizeof(of);of.hwndOwner=GetAncestor(w,GA_ROOTOWNER);of.lpstrFilter=single?L"Perfil APEX\0*.ajf\0\0":L"Respaldo integral APEX\0*.ajb\0\0";of.lpstrFile=path;of.nMaxFile=32768;of.lpstrDefExt=single?L"ajf":L"ajb";of.Flags=OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR|(save?OFN_OVERWRITEPROMPT:OFN_FILEMUSTEXIST);return (save?GetSaveFileNameW(&of):GetOpenFileNameW(&of))?path:L"";}
 struct TargetState{unsigned from,to;};
@@ -383,14 +394,16 @@ INT_PTR CALLBACK generalDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     if(msg==WM_HSCROLL){
         if(reinterpret_cast<HWND>(lp)==GetDlgItem(w,IDC_GEN_DEBOUNCE))sliderLabel(w,IDC_GEN_DEBOUNCE,IDC_GEN_DEBOUNCE_VALUE);
         else if(reinterpret_cast<HWND>(lp)==GetDlgItem(w,IDC_GEN_SCROLL))sliderLabel(w,IDC_GEN_SCROLL,IDC_GEN_SCROLL_VALUE);
+        if(s->loaded&&LOWORD(wp)!=TB_THUMBTRACK)SendMessageW(w,WM_COMMAND,MAKEWPARAM(IDC_APPLY,BN_CLICKED),0);
         return TRUE;
     }
     if(msg!=WM_COMMAND)return FALSE;
     const int id=LOWORD(wp);if(id==IDCANCEL){return TRUE;}
+    if(s->loaded&&((HIWORD(wp)==CBN_SELCHANGE&&(id==IDC_GEN_LOD||id==IDC_GEN_SLEEP_BT||id==IDC_GEN_SLEEP_RF))||(HIWORD(wp)==BN_CLICKED&&(id==IDC_GEN_RIPPLE||id==IDC_GEN_STRAIGHT))||(HIWORD(wp)==EN_KILLFOCUS&&(id==IDC_GEN_DOUBLE||id==IDC_GEN_BTNWHEEL)))){SendMessageW(w,WM_COMMAND,MAKEWPARAM(IDC_APPLY,BN_CLICKED),0);return TRUE;}
     if(id==IDC_MENU_PROFILE&&s->loaded){editorActionMenu(w,id,{IDC_PROFILE_EXPORT_ONE,IDC_PROFILE_IMPORT_ONE,IDC_GEN_EXPORT,IDC_GEN_IMPORT});return TRUE;}
     if(id==IDC_MENU_BACKUP&&s->loaded){editorActionMenu(w,id,{IDC_PROFILE_BACKUP,IDC_PROFILE_RESTORE});return TRUE;}
-    if(id==IDC_GEN_POWER&&HIWORD(wp)==BN_CLICKED){if(!s->loaded)return TRUE;try{const unsigned value=IsDlgButtonChecked(w,IDC_GEN_POWER)==BST_CHECKED;if(uiMessage(GetAncestor(w,GA_ROOTOWNER),L"El código oficial del APEX escribe D3 bit 4. Su efecto físico no está confirmado. ¿Aplicar solo este ajuste experimental?",L"Ahorro de energía",MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)!=IDYES){checkValue(w,IDC_GEN_POWER,settingValue(s->block,Setting::PowerSave));return TRUE;}WaitCursor cursor;OperationLock lock;Hid h(s->mode);Protocol p(h);p.applySetting(s->block,Setting::PowerSave,value);s->block=p.readBlock();generalPopulate(w,*s);set(w,IDC_RESULT,L"Bit de ahorro verificado; efecto físico pendiente.");}catch(const std::exception& e){generalEnabled(w,*s,false);set(w,IDC_RESULT,L"ERROR: "+widen(e.what())+L". Pulsa Actualizar.");}return TRUE;}
-    if(id==IDC_PROFILE_EXPORT_ONE||id==IDC_PROFILE_IMPORT_ONE){if(!s->loaded)return TRUE;try{if(s->mode==Mode::Bluetooth)throw std::runtime_error("Usa USB o 2.4 GHz.");const bool save=id==IDC_PROFILE_EXPORT_ONE;auto path=backupPath(w,save,true);if(path.empty())return TRUE;ProfileData data;if(!save){std::ifstream f(std::filesystem::path(path),std::ios::binary);std::vector<std::uint8_t> bytes(4+3*64);f.read(reinterpret_cast<char*>(bytes.data()),bytes.size());if(!f||f.peek()!=std::char_traits<char>::eof())throw std::runtime_error("Longitud AJF inválida.");data=deserializeSingleProfile(bytes);if(uiMessage(GetAncestor(w,GA_ROOTOWNER),L"Importar parámetros, DPI y botones al perfil activo. Las referencias de macro se conservan, pero no se reemplazan los slots compartidos. Puede quedar parcialmente aplicado si hay un error. ¿Continuar?",L"Importar perfil",MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)!=IDYES)return TRUE;}generalEnabled(w,*s,false);WaitCursor cursor;OperationLock lock;Hid h(s->mode);Protocol p(h);const auto target=s->block[8];if(p.readBlock()[8]!=target)throw std::runtime_error("Perfil cambiado; actualiza.");if(save){auto bytes=serializeSingleProfile(readProfile(p,target));std::ofstream f(std::filesystem::path(path),std::ios::binary|std::ios::trunc);f.write(reinterpret_cast<const char*>(bytes.data()),bytes.size());if(!f)throw std::runtime_error("No se guardó el perfil.");}else restoreSingleProfile(p,s->mode,data,target);s->block=p.readBlock();generalPopulate(w,*s);set(w,IDC_RESULT,save?L"Perfil AJF guardado; slots de macro no incluidos.":L"Perfil importado con relecturas.");PostMessageW(GetAncestor(w,GA_ROOT),PageChanged,0,0);}catch(const std::exception& e){generalEnabled(w,*s,false);set(w,IDC_RESULT,L"ERROR: "+widen(e.what())+L". Pulsa Actualizar.");}return TRUE;}
+    if(id==IDC_GEN_POWER&&HIWORD(wp)==BN_CLICKED){if(!s->loaded)return TRUE;try{const unsigned value=IsDlgButtonChecked(w,IDC_GEN_POWER)==BST_CHECKED;if(uiMessage(GetAncestor(w,GA_ROOTOWNER),L"El código oficial del APEX escribe D3 bit 4. Su efecto físico no está confirmado. ¿Aplicar solo este ajuste experimental?",L"Ahorro de energía",MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)!=IDYES){checkValue(w,IDC_GEN_POWER,settingValue(s->block,Setting::PowerSave));return TRUE;}WaitCursor cursor;OperationLock lock;Hid h(s->mode);Protocol p(h);p.applySetting(s->block,Setting::PowerSave,value);s->block=p.readBlock();generalPopulate(w,*s);set(w,IDC_RESULT,L"Bit de ahorro verificado; efecto físico pendiente.");}catch(const std::exception& e){generalEnabled(w,*s,false);set(w,IDC_RESULT,L"ERROR: "+widen(e.what())+L". Pulsa nuevamente la pestaña.");}return TRUE;}
+    if(id==IDC_PROFILE_EXPORT_ONE||id==IDC_PROFILE_IMPORT_ONE){if(!s->loaded)return TRUE;try{if(s->mode==Mode::Bluetooth)throw std::runtime_error("Usa USB o 2.4 GHz.");const bool save=id==IDC_PROFILE_EXPORT_ONE;auto path=backupPath(w,save,true);if(path.empty())return TRUE;ProfileData data;if(!save){std::ifstream f(std::filesystem::path(path),std::ios::binary);std::vector<std::uint8_t> bytes(4+3*64);f.read(reinterpret_cast<char*>(bytes.data()),bytes.size());if(!f||f.peek()!=std::char_traits<char>::eof())throw std::runtime_error("Longitud AJF inválida.");data=deserializeSingleProfile(bytes);if(uiMessage(GetAncestor(w,GA_ROOTOWNER),L"Importar parámetros, DPI y botones al perfil activo. Las referencias de macro se conservan, pero no se reemplazan los slots compartidos. Puede quedar parcialmente aplicado si hay un error. ¿Continuar?",L"Importar perfil",MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)!=IDYES)return TRUE;}generalEnabled(w,*s,false);WaitCursor cursor;OperationLock lock;Hid h(s->mode);Protocol p(h);const auto target=s->block[8];if(p.readBlock()[8]!=target)throw std::runtime_error("Perfil cambiado; actualiza.");if(save){auto bytes=serializeSingleProfile(readProfile(p,target));std::ofstream f(std::filesystem::path(path),std::ios::binary|std::ios::trunc);f.write(reinterpret_cast<const char*>(bytes.data()),bytes.size());if(!f)throw std::runtime_error("No se guardó el perfil.");}else restoreSingleProfile(p,s->mode,data,target);s->block=p.readBlock();generalPopulate(w,*s);set(w,IDC_RESULT,save?L"Perfil AJF guardado; slots de macro no incluidos.":L"Perfil importado con relecturas.");PostMessageW(GetAncestor(w,GA_ROOT),PageChanged,0,0);}catch(const std::exception& e){generalEnabled(w,*s,false);set(w,IDC_RESULT,L"ERROR: "+widen(e.what())+L". Pulsa nuevamente la pestaña.");}return TRUE;}
     if(id==IDC_PROFILE_BACKUP||id==IDC_PROFILE_RESTORE||id==IDC_PROFILE_COPY){if(!s->loaded)return TRUE;try{
         if(s->mode==Mode::Bluetooth)throw std::runtime_error("Usa USB o 2.4 GHz para operaciones de perfiles y respaldo integral.");
         auto owner=GetAncestor(w,GA_ROOTOWNER);TargetState target{s->block[8],0};std::wstring path;ProfileBackup backup;
@@ -401,11 +414,12 @@ INT_PTR CALLBACK generalDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         if(id==IDC_PROFILE_BACKUP){auto data=serializeProfileBackup(readProfileBackup(p));std::ofstream f(std::filesystem::path(path),std::ios::binary|std::ios::trunc);f.write(reinterpret_cast<const char*>(data.data()),data.size());if(!f)throw std::runtime_error("No se guardó el respaldo.");}
         else if(id==IDC_PROFILE_COPY)copyProfile(p,s->mode,target.from,target.to);else restoreProfileBackup(p,s->mode,backup);
         s->block=p.readBlock();generalPopulate(w,*s);set(w,IDC_RESULT,id==IDC_PROFILE_BACKUP?L"Respaldo AJB guardado.":L"Operación completada con relecturas.");PostMessageW(GetAncestor(w,GA_ROOT),PageChanged,0,0);
-        }catch(const std::exception& e){generalEnabled(w,*s,false);set(w,IDC_RESULT,L"ERROR: "+widen(e.what())+L". Pulsa Actualizar; no hay reversión automática de escrituras.");}return TRUE;}
-    if(id==IDC_GEN_EXPORT||id==IDC_GEN_IMPORT){if(!s->loaded)return TRUE;try{auto path=parameterPath(w,id==IDC_GEN_EXPORT);if(path.empty())return TRUE;if(id==IDC_GEN_EXPORT){auto v=generalValues(w,*s);buildGeneralWrite(s->block,v);std::ofstream f(std::filesystem::path(path),std::ios::trunc);f<<"AJAPEX-PARAMETERS-1\n";for(auto n:v)f<<n<<'\n';if(!f)throw std::runtime_error("No se pudo exportar.");set(w,IDC_RESULT,L"Parámetros exportados. No incluye DPI, botones ni macros.");}else{std::ifstream f{std::filesystem::path(path)};std::string header;std::getline(f,header);if(header!="AJAPEX-PARAMETERS-1")throw std::runtime_error("Archivo de parámetros inválido.");GeneralValues v{};for(auto& n:v)if(!(f>>n))throw std::runtime_error("Archivo incompleto.");std::string extra;if(f>>extra)throw std::runtime_error("Datos adicionales inesperados.");v[1]=settingValue(s->block,Setting::Profile);stageParameters(w,*s,v);set(w,IDC_RESULT,L"Importado al editor. Revisa y pulsa Aplicar cambios para guardar en el perfil actual.");}}catch(const std::exception& e){set(w,IDC_RESULT,L"ERROR: "+widen(e.what()));}return TRUE;}
+        }catch(const std::exception& e){generalEnabled(w,*s,false);set(w,IDC_RESULT,L"ERROR: "+widen(e.what())+L". Pulsa nuevamente la pestaña; no hay reversión automática de escrituras.");}return TRUE;}
+    if(id==IDC_GEN_EXPORT||id==IDC_GEN_IMPORT){if(!s->loaded)return TRUE;try{auto path=parameterPath(w,id==IDC_GEN_EXPORT);if(path.empty())return TRUE;if(id==IDC_GEN_EXPORT){auto v=generalValues(w,*s);buildGeneralWrite(s->block,v);std::ofstream f(std::filesystem::path(path),std::ios::trunc);f<<"AJAPEX-PARAMETERS-1\n";for(auto n:v)f<<n<<'\n';if(!f)throw std::runtime_error("No se pudo exportar.");set(w,IDC_RESULT,L"Parámetros exportados. No incluye DPI, botones ni macros.");}else{std::ifstream f{std::filesystem::path(path)};std::string header;std::getline(f,header);if(header!="AJAPEX-PARAMETERS-1")throw std::runtime_error("Archivo de parámetros inválido.");GeneralValues v{};for(auto& n:v)if(!(f>>n))throw std::runtime_error("Archivo incompleto.");std::string extra;if(f>>extra)throw std::runtime_error("Datos adicionales inesperados.");v[1]=settingValue(s->block,Setting::Profile);if(uiMessage(GetAncestor(w,GA_ROOTOWNER),L"¿Aplicar los parámetros importados al perfil activo?",L"Importar parámetros",MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)==IDYES){stageParameters(w,*s,v);SendMessageW(w,WM_COMMAND,MAKEWPARAM(IDC_APPLY,BN_CLICKED),0);}}}catch(const std::exception& e){set(w,IDC_RESULT,L"ERROR: "+widen(e.what()));}return TRUE;}
     if(id==IDC_RESET_PARAMETERS){
         if(!s->loaded)return TRUE;
-        try{WaitCursor cursor;OperationLock lock;Hid h(s->mode);Protocol p(h);Block verified{};const bool changed=p.resetParameters(s->block,&verified);s->block=verified;generalPopulate(w,*s);set(w,IDC_RESULT,changed?L"Parámetros restaurados.":L"Sin cambios.");PostMessageW(GetAncestor(w,GA_ROOT),PageChanged,0,0);}catch(const std::exception& e){generalEnabled(w,*s,false);set(w,IDC_RESULT,L"ERROR: "+widen(e.what())+L". Pulsa Actualizar.");}return TRUE;
+        if(uiMessage(GetAncestor(w,GA_ROOTOWNER),L"¿Restaurar los parámetros del perfil activo?",L"Restaurar parámetros",MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)!=IDYES)return TRUE;
+        try{WaitCursor cursor;OperationLock lock;Hid h(s->mode);Protocol p(h);Block verified{};const bool changed=p.resetParameters(s->block,&verified);s->block=verified;generalPopulate(w,*s);set(w,IDC_RESULT,changed?L"Parámetros restaurados.":L"Sin cambios.");PostMessageW(GetAncestor(w,GA_ROOT),PageChanged,0,0);}catch(const std::exception& e){generalEnabled(w,*s,false);set(w,IDC_RESULT,L"ERROR: "+widen(e.what())+L". Pulsa nuevamente la pestaña.");}return TRUE;
     }
     if(id!=IDC_READ&&id!=IDC_APPLY)return FALSE;
     if(id==IDC_APPLY&&!s->loaded)return TRUE;
@@ -416,7 +430,7 @@ INT_PTR CALLBACK generalDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         OperationLock lock;Hid h(s->mode);Protocol p(h);
         if(id==IDC_READ){generalEnabled(w,*s,false);s->block=p.readBlock();generalPopulate(w,*s);set(w,IDC_RESULT,L"");}
         else {Block verified{};const bool changed=p.applyGeneral(s->block,draft,&verified);s->block=verified;generalPopulate(w,*s);set(w,IDC_RESULT,changed?L"Parámetros guardados.":L"Sin cambios.");PostMessageW(GetAncestor(w,GA_ROOT),PageChanged,0,0);}
-    }catch(const std::exception& e){generalEnabled(w,*s,false);set(w,IDC_CONTEXT,L"Configuración sin verificar. Pulsa Actualizar.");set(w,IDC_RESULT,L"ERROR: "+widen(e.what()));}
+    }catch(const std::exception& e){generalEnabled(w,*s,false);set(w,IDC_CONTEXT,L"Configuración sin verificar. Pulsa nuevamente la pestaña.");set(w,IDC_RESULT,L"ERROR: "+widen(e.what()));}
     return TRUE;
 }
 }

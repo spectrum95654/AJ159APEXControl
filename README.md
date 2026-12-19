@@ -2,11 +2,15 @@
 
 **Configurador independiente para el mouse AJAZZ AJ159 APEX.**
 
-Windows 10/11 x64 · C++17 y Win32 nativo · Español · **v0.2.5 (reorganización de interfaz)**
+Windows 10/11 x64 · C++17 y Win32 nativo · Español · **v0.2.6 (candidata de integración de interfaz)**
 
 Desarrollado por **Abel Elias Ledo Amachi (By Abel Ledo)** — **Spectrum Engineer Technologies**.
 
 Permite leer y modificar la configuración del mouse mediante HID, sin instalar el software de AJAZZ ni controladores adicionales. Los ajustes se guardan en el dispositivo; la aplicación verifica las escrituras mediante relectura. No necesita permanecer abierta para que los ajustes aplicados sigan funcionando.
+
+## v0.2.6 — estado de validación
+
+Reorganización de los cinco apartados con GDIEngine, tema claro blanco, encabezado de 28 px, separación de 4 px hasta la navegación y filas principales de 24 px con separación vertical de 6 px (96 DPI). Icono Mouse del catálogo y créditos compactos. Las pruebas portátiles pasan; queda pendiente compilar y verificar la interfaz con MSVC y el dispositivo real. Véase `docs/AUDITORIA_V0.2.6.md`.
 
 ## Características
 

@@ -1,3 +1,11 @@
+## v0.2.6 — candidata de integración
+
+- Reorganización de encabezado, carga, Botones, DPI, Parámetros, Macros y TFT.
+- Tema claro blanco, icono Mouse del motor, créditos compactos y espaciado lógico 4/6 px.
+- Aplicación de DPI y parámetros mediante las rutas de verificación existentes; limitación DPI con confirmación.
+- GDIGrid editable para macros; miniaturas y DIB reutilizable para TFT.
+- Pruebas portátiles 2/2; compilación MSVC, validación visual, medición de recursos y pruebas HID físicas pendientes.
+
 ## v0.2.5 — interfaz reorganizada
 
 - Cinco pestañas, encabezado `Ajazz AJ159APEX`, sin barra inferior. Restauración global en icono superior izquierdo de Botones; diagnóstico interno y CLI conservados.
