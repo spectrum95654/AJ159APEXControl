@@ -1,5 +1,15 @@
 ## v0.2.6 — candidata de integración
 
+## v0.2.7 — AjazzControl
+
+- Renombrado de ejecutable, instalador, recursos, tarea de reloj, configuración y paquetes.
+- Icono Crosshair del motor en encabezado y créditos; recurso ICO multirresolución.
+- Reorganización de Botones y Parámetros con controles alineados y switches a la derecha.
+- Macros: tres columnas de datos centradas y numeración de fila no editable, menús con indicador y altura adaptable.
+- TFT: más miniaturas visibles, disposición adaptable, botones de transferencia con iconos y muestra de color contrastada.
+- Se conserva la exclusión mutua HID entre versiones y se evita crear una segunda tarea de reloj activa.
+- Pendiente de compilación MSVC y prueba visual/física en Windows.
+
 - Reorganización de encabezado, carga, Botones, DPI, Parámetros, Macros y TFT.
 - Tema claro blanco, icono Mouse del motor, créditos compactos y espaciado lógico 4/6 px.
 - Aplicación de DPI y parámetros mediante las rutas de verificación existentes; limitación DPI con confirmación.

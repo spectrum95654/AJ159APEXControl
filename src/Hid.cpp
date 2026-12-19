@@ -64,7 +64,7 @@ std::vector<Interface> enumerate(bool all) {
 bool matchesMode(const Interface& d,Mode m){return compatible(d,m);}
 OperationLock::OperationLock(){
     h_=CreateMutexW(nullptr,FALSE,L"Local\\AJ159APEXControl-3151-5007-v1"); if(!h_) fail("Crear exclusión HID");
-    const auto r=WaitForSingleObject(h_,0); if(r!=WAIT_OBJECT_0&&r!=WAIT_ABANDONED){CloseHandle(h_);h_=nullptr;throw std::runtime_error("Otra operación AJ159APEXControl está activa en esta sesión.");}
+    const auto r=WaitForSingleObject(h_,0); if(r!=WAIT_OBJECT_0&&r!=WAIT_ABANDONED){CloseHandle(h_);h_=nullptr;throw std::runtime_error("Otra operación AjazzControl está activa en esta sesión.");}
 }
 OperationLock::~OperationLock(){if(h_){ReleaseMutex(h_);CloseHandle(h_);}}
 Hid::Hid(Mode mode):Hid(mode,enumerate()){}

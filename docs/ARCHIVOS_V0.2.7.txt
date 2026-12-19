@@ -1,0 +1,29 @@
+AjazzControl v0.2.7 — cambios respecto de v0.2.6
+
+Al aplicar el ZIP de cambios, eliminar estos tres archivos antiguos renombrados:
+  AJ159APEXControl.cpp
+  AJ159APEXControl.ico
+  AJ159APEXControl.rc
+
+Nuevos:
+  AjazzControl.cpp
+  AjazzControl.ico
+  AjazzControl.rc
+  docs/ARCHIVOS_V0.2.7.txt
+  docs/AUDITORIA_V0.2.7.md
+
+Modificados:
+  .github/workflows/build.yml
+  CHANGELOG.md
+  CMakeLists.txt
+  README.md
+  include/Automation.h
+  include/EditorPage.h
+  include/VersionInfo.rcinc
+  installer/Setup.cpp
+  installer/SetupVersion.rc
+  src/Automation.cpp
+  src/EditorPage.cpp
+  src/ExtraUi.cpp
+  src/Hid.cpp
+  src/Settings.cpp

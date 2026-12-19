@@ -90,7 +90,7 @@ void dpiEnabled(HWND w,State& s,bool enabled){
     EnableWindow(GetDlgItem(w,IDC_RESET_DPI),enabled);EnableWindow(GetDlgItem(w,IDC_DPI_LIMIT),enabled);
 }
 constexpr unsigned dpiLimits[]={3000,6000,10000,42000};
-std::wstring dpiSettingsPath(){wchar_t root[32768]{};auto n=GetEnvironmentVariableW(L"LOCALAPPDATA",root,static_cast<DWORD>(std::size(root)));if(!n||n>=std::size(root))return {};return (std::filesystem::path(root)/L"GDIEngineApps"/L"AJ159APEXControl"/L"settings.ini").wstring();}
+std::wstring dpiSettingsPath(){wchar_t root[32768]{};auto n=GetEnvironmentVariableW(L"LOCALAPPDATA",root,static_cast<DWORD>(std::size(root)));if(!n||n>=std::size(root))return {};return (std::filesystem::path(root)/L"GDIEngineApps"/L"AjazzControl"/L"settings.ini").wstring();}
 void saveDpiLimit(const State& s){auto path=dpiSettingsPath();if(!path.empty())WritePrivateProfileStringW(L"UI",L"DpiLimit",std::to_wstring(s.limitIndex).c_str(),path.c_str());}
 void dpiRange(HWND w,State& s){
     const auto max=dpiLimits[s.limitIndex];
@@ -218,17 +218,21 @@ void buttonLayout(HWND w,const State& s){
     auto pos=[&](int id,int x,int y,int width,int height){if(auto h=GetDlgItem(w,id))place(h,px(x),px(y),px(width),px(height));};
     const bool keyboard=s.category==1,rapid=s.category==6,tft=s.category==7;
     const int bottom=keyboard?382:tft?352:322;
-    SetWindowPos(w,nullptr,0,0,px(620),px(bottom),SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
-    pos(IDC_FACTORY_RESET,0,0,26,24);pos(IDC_BUTTON_MOUSE,0,30,165,222);
-    pos(IDC_BUTTON_SELECTED,184,44,436,24);pos(IDC_BUTTON_MATRIX,184,74,436,108);
-    pos(IDC_BUTTON_DISABLE,252,188,96,24);pos(IDC_RESET_BUTTON,354,188,96,24);pos(IDC_APPLY,456,188,96,24);
-    constexpr int dots[][2]={{52,64},{119,64},{86,64},{17,95},{17,132},{86,31},{86,101}};
-    for(unsigned i=0;i<7;++i)pos(IDC_BUTTON_DOT_BASE+i,dots[i][0]-10,30+dots[i][1]-10,20,20);
-    for(unsigned i=0;i<9;++i){const int left=624*static_cast<int>(i)/9;const int right=624*static_cast<int>(i+1)/9;pos(IDC_BUTTON_CATEGORY_BASE+i,left,258,right-left-4,24);}
-    pos(IDC_LABEL_ACTION,0,288,76,24);pos(IDC_ACTION,82,288,538,24);pos(IDC_LABEL_VALUE,0,288,76,24);pos(IDC_VALUE,82,288,538,24);
-    if(keyboard){for(unsigned i=0;i<4;++i)pos(IDC_BUTTON_MOD_BASE+i,static_cast<int>(i)*75,288,69,24);pos(IDC_BUTTON_KEY_LABEL,0,318,76,24);pos(IDC_KEY_COMBO1,82,318,175,24);pos(IDC_KEY_COMBO2,263,318,175,24);pos(IDC_KEY_COMBO3,444,318,176,24);pos(IDC_BUTTON_CAPTURE_LABEL,0,348,76,24);pos(IDC_KEY_CAPTURE,82,348,538,24);}
-    if(rapid){pos(IDC_BUTTON_KEY_LABEL,0,288,64,24);pos(IDC_KEY_COMBO1,70,288,145,24);pos(IDC_BUTTON_INTERVAL_LABEL,221,288,90,24);pos(IDC_RAPID_INTERVAL,317,288,70,24);pos(IDC_BUTTON_COUNT_LABEL,393,288,104,24);pos(IDC_RAPID_COUNT,503,288,117,24);}
-    if(tft){pos(IDC_COUNTDOWN_LABEL,0,318,76,24);pos(IDC_COUNTDOWN_SECONDS,82,318,340,24);pos(IDC_COUNTDOWN_VALUE,428,318,60,24);pos(IDC_COUNTDOWN_APPLY,494,318,126,24);}
+    RECT root{};GetClientRect(GetAncestor(w,GA_ROOT),&root);
+    const int available=MulDiv(root.bottom,96,dpi)-90;
+    const int extra=(std::clamp)(available-bottom,0,42),mouseW=165+extra/2,mouseH=222+extra;
+    const int panelX=mouseW+19,panelW=620-panelX,actionsX=panelX+(panelW-300)/2;
+    SetWindowPos(w,nullptr,0,0,px(620),px(bottom+extra),SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
+    pos(IDC_FACTORY_RESET,0,0,26,24);pos(IDC_BUTTON_MOUSE,0,30,mouseW,mouseH);
+    pos(IDC_BUTTON_SELECTED,panelX,90+extra/2,panelW,24);pos(IDC_BUTTON_MATRIX,panelX,120+extra/2,panelW,24);
+    pos(IDC_BUTTON_DISABLE,actionsX,150+extra/2,96,24);pos(IDC_RESET_BUTTON,actionsX+102,150+extra/2,96,24);pos(IDC_APPLY,actionsX+204,150+extra/2,96,24);
+    constexpr int dots[][2]={{57,67},{119,67},{89,59},{10,96},{10,134},{89,30},{89,103}};
+    for(unsigned i=0;i<7;++i)pos(IDC_BUTTON_DOT_BASE+i,dots[i][0]*mouseW/165-10,30+dots[i][1]*mouseH/222-10,20,20);
+    for(unsigned i=0;i<9;++i){const int left=626*static_cast<int>(i)/9;const int right=626*static_cast<int>(i+1)/9;pos(IDC_BUTTON_CATEGORY_BASE+i,left,258+extra,right-left-6,24);}
+    pos(IDC_LABEL_ACTION,0,288+extra,76,24);pos(IDC_ACTION,82,288+extra,538,24);pos(IDC_LABEL_VALUE,0,288+extra,76,24);pos(IDC_VALUE,82,288+extra,538,24);
+    if(keyboard){for(unsigned i=0;i<4;++i)pos(IDC_BUTTON_MOD_BASE+i,static_cast<int>(i)*75,288+extra,69,24);pos(IDC_BUTTON_KEY_LABEL,0,318+extra,76,24);pos(IDC_KEY_COMBO1,82,318+extra,175,24);pos(IDC_KEY_COMBO2,263,318+extra,175,24);pos(IDC_KEY_COMBO3,444,318+extra,176,24);pos(IDC_BUTTON_CAPTURE_LABEL,0,348+extra,76,24);pos(IDC_KEY_CAPTURE,82,348+extra,538,24);}
+    if(rapid){pos(IDC_BUTTON_KEY_LABEL,0,288+extra,64,24);pos(IDC_KEY_COMBO1,70,288+extra,145,24);pos(IDC_BUTTON_INTERVAL_LABEL,221,288+extra,90,24);pos(IDC_RAPID_INTERVAL,317,288+extra,70,24);pos(IDC_BUTTON_COUNT_LABEL,393,288+extra,104,24);pos(IDC_RAPID_COUNT,503,288+extra,117,24);}
+    if(tft){pos(IDC_COUNTDOWN_LABEL,0,318+extra,76,24);pos(IDC_COUNTDOWN_SECONDS,82,318+extra,340,24);pos(IDC_COUNTDOWN_VALUE,428,318+extra,60,24);pos(IDC_COUNTDOWN_APPLY,494,318+extra,126,24);}
     PostMessageW(GetAncestor(w,GA_ROOT),PageLayoutChanged,0,0);
 }
 void categoryPopulate(HWND w,State& s,unsigned category,const ButtonAction* current=nullptr){
@@ -266,7 +270,7 @@ ButtonAction draftAction(HWND w,const State& s){
     if(s.category==6){auto num=[&](int field){const auto v=get(w,field);if(v.empty()||v.size()>3||v.find_first_not_of(L"0123456789")!=std::wstring::npos)throw std::runtime_error("Intervalo y repeticiones: 1–255.");const auto x=std::stoul(v);if(!x||x>255)throw std::runtime_error("Intervalo y repeticiones: 1–255.");return static_cast<std::uint8_t>(x);};ButtonAction a{0x0B,static_cast<std::uint8_t>(chosenKey(w,IDC_KEY_COMBO1)),num(IDC_RAPID_INTERVAL),num(IDC_RAPID_COUNT)};if(!validButtonAction(a))throw std::runtime_error("Tecla de repetición no válida.");return a;}
     const auto row=SendDlgItemMessageW(w,IDC_ACTION,CB_GETCURSEL,0,0);if(row<0)throw std::runtime_error("Selecciona una acción.");const auto j=SendDlgItemMessageW(w,IDC_ACTION,CB_GETITEMDATA,row,0);if(j<1||j>=presetCount+macroActionCount)throw std::runtime_error("Acción inválida.");return presetAction(static_cast<unsigned>(j));
 }
-void drawMouse(const DRAWITEMSTRUCT& d){auto r=d.rcItem;auto t=theme_for_window(d.hwndItem);fill(d.hDC,r,t.background);const int W=r.right-r.left,H=r.bottom-r.top;auto box=[&](int x,int y,int a,int b){return RECT{r.left+W*x/100,r.top+H*y/100,r.left+W*a/100,r.top+H*b/100};};rounded(d.hDC,box(16,2,92,98),W/2,t.surface,t.border);rounded(d.hDC,box(44,13,64,39),W/10,t.muted,t.border);fill(d.hDC,box(17,43,91,44),t.border);fill(d.hDC,box(53,4,54,43),t.border);rounded(d.hDC,box(7,39,20,53),W/12,t.surface,t.border);rounded(d.hDC,box(7,54,20,68),W/12,t.surface,t.border);}
+void drawMouse(const DRAWITEMSTRUCT& d){auto r=d.rcItem;auto t=theme_for_window(d.hwndItem);fill(d.hDC,r,t.background);const int W=r.right-r.left,H=r.bottom-r.top;auto box=[&](int x,int y,int a,int b){return RECT{r.left+W*x/100,r.top+H*y/100,r.left+W*a/100,r.top+H*b/100};};const auto edge=t.muted;rounded(d.hDC,box(24,2,96,98),W/2,t.surface,edge);rounded(d.hDC,box(46,14,62,39),W/10,t.surface,edge);fill(d.hDC,box(25,43,95,44),edge);fill(d.hDC,box(53,4,54,43),edge);rounded(d.hDC,box(14,39,26,48),W/12,t.surface,edge);rounded(d.hDC,box(14,56,26,65),W/12,t.surface,edge);}
 INT_PTR CALLBACK buttonDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     auto* s=reinterpret_cast<State*>(GetWindowLongPtrW(w,DWLP_USER));
     if(msg==WM_INITDIALOG){

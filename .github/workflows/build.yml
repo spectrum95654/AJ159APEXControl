@@ -1,4 +1,4 @@
-name: Build AJ159APEXControl x64
+name: Build AjazzControl x64
 on:
   workflow_dispatch:
     inputs:
@@ -64,19 +64,19 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $version = '${{ steps.version.outputs.version }}'
           New-Item -ItemType Directory -Path dist,portable -Force | Out-Null
-          Copy-Item build/Release/AJ159APEXControl.exe portable/
+          Copy-Item build/Release/AjazzControl.exe portable/
           Copy-Item README.md,CHANGELOG.md,gdiengine-commit.txt portable/
           Copy-Item docs portable/ -Recurse
-          $hash = (Get-FileHash portable/AJ159APEXControl.exe -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  AJ159APEXControl.exe" | Set-Content portable/SHA256SUMS.txt -Encoding ascii
-          Compress-Archive -Path portable/* -DestinationPath "dist/AJ159APEXControl_v${version}_Portable_x64.zip" -Force
-          Copy-Item build/Release/AJ159APEXControl_Setup.exe "dist/AJ159APEXControl_v${version}_Setup_x64.exe"
+          $hash = (Get-FileHash portable/AjazzControl.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  AjazzControl.exe" | Set-Content portable/SHA256SUMS.txt -Encoding ascii
+          Compress-Archive -Path portable/* -DestinationPath "dist/AjazzControl_v${version}_Portable_x64.zip" -Force
+          Copy-Item build/Release/AjazzControl_Setup.exe "dist/AjazzControl_v${version}_Setup_x64.exe"
           Get-ChildItem dist -File | ForEach-Object {
             "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $($_.Name)"
           } | Set-Content dist/SHA256SUMS.txt -Encoding ascii
       - uses: actions/upload-artifact@v4
         with:
-          name: AJ159APEXControl-v${{ steps.version.outputs.version }}-x64
+          name: AjazzControl-v${{ steps.version.outputs.version }}-x64
           path: dist/
           if-no-files-found: error
 
@@ -103,7 +103,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: AJ159APEXControl-v${{ needs.build.outputs.version }}-x64
+          name: AjazzControl-v${{ needs.build.outputs.version }}-x64
           path: dist
       - name: Verify packages and publish
         shell: bash
@@ -115,8 +115,8 @@ jobs:
         run: |
           set -euo pipefail
           tag="v${VERSION}"
-          portable="AJ159APEXControl_${tag}_Portable_x64.zip"
-          setup="AJ159APEXControl_${tag}_Setup_x64.exe"
+          portable="AjazzControl_${tag}_Portable_x64.zip"
+          setup="AjazzControl_${tag}_Setup_x64.exe"
           test -s "dist/$portable"
           test -s "dist/$setup"
           test -s dist/SHA256SUMS.txt
@@ -138,7 +138,7 @@ jobs:
             echo "Release existente: $(jq -r '.url' <<< "$existing")" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          args=(--repo "$GITHUB_REPOSITORY" --title "AJ159APEXControl $tag" --generate-notes --target "$COMMIT")
+          args=(--repo "$GITHUB_REPOSITORY" --title "AjazzControl $tag" --generate-notes --target "$COMMIT")
           if git show-ref --verify --quiet "refs/tags/$tag"; then
             if [[ "$(git rev-parse "refs/tags/$tag^{commit}")" != "$COMMIT" ]]; then
               echo "::error::Tag $tag points to a different commit. Bump the version in CMake."

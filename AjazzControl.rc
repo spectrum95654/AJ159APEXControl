@@ -1,12 +1,12 @@
 #include <windows.h>
 #pragma code_page(65001)
-#define AJ_FILE_DESCRIPTION "AJ159APEXControl - By Abel Elias Ledo Amachi\0"
-#define AJ_INTERNAL_NAME "AJ159APEXControl\0"
-#define AJ_ORIGINAL_FILENAME "AJ159APEXControl.exe\0"
+#define AJ_FILE_DESCRIPTION "AjazzControl - By Abel Elias Ledo Amachi\0"
+#define AJ_INTERNAL_NAME "AjazzControl\0"
+#define AJ_ORIGINAL_FILENAME "AjazzControl.exe\0"
 #include "include/VersionInfo.rcinc"
 
 #include "include/Resource.h"
-IDI_APP_ICON ICON "AJ159APEXControl.ico"
+IDI_APP_ICON ICON "AjazzControl.ico"
 IDD_EDITOR DIALOGEX 0, 0, 330, 290
 STYLE DS_CONTROL | DS_SETFONT | WS_CHILD | WS_CLIPCHILDREN
 EXSTYLE WS_EX_CONTROLPARENT
@@ -16,7 +16,7 @@ BEGIN
     LTEXT "", IDC_CONTEXT, 0, 0, 1, 1, NOT WS_VISIBLE
     PUSHBUTTON "Restaurar fábrica", IDC_FACTORY_RESET, 6, 1, 16, 14
     CONTROL "", IDC_BUTTON_MOUSE, "Static", SS_OWNERDRAW | WS_CLIPSIBLINGS, 6, 18, 88, 122
-    LTEXT "", IDC_BUTTON_MATRIX, 99, 18, 225, 122, SS_CENTERIMAGE
+    CTEXT "", IDC_BUTTON_MATRIX, 99, 18, 225, 122, SS_CENTERIMAGE
     PUSHBUTTON "1", 451, 25, 42, 16, 14
     PUSHBUTTON "2", 452, 63, 42, 16, 14
     PUSHBUTTON "3", 453, 44, 42, 16, 14
@@ -24,7 +24,7 @@ BEGIN
     PUSHBUTTON "5", 455, 9, 84, 16, 14
     PUSHBUTTON "8", 456, 44, 24, 16, 14
     PUSHBUTTON "9", 457, 44, 60, 16, 14
-    LTEXT "", IDC_BUTTON_SELECTED, 6, 144, 268, 12
+    CTEXT "", IDC_BUTTON_SELECTED, 6, 144, 268, 12, SS_CENTERIMAGE
     PUSHBUTTON "Mouse", 460, 6, 157, 77, 16
     PUSHBUTTON "Teclado", 461, 86, 157, 77, 16
     PUSHBUTTON "Multimedia", 462, 166, 157, 77, 16
@@ -149,6 +149,9 @@ BEGIN
     EDITTEXT IDC_GEN_BTNWHEEL, 270, 44, 52, 15, ES_NUMBER | ES_CENTER | WS_TABSTOP
     LTEXT "Doble clic (ms)", 624, 8, 65, 92, 11
     EDITTEXT IDC_GEN_DOUBLE, 110, 62, 52, 15, ES_NUMBER | ES_CENTER | WS_TABSTOP
+    LTEXT "Ripple Correction", 627, 0, 0, 1, 1
+    LTEXT "Straight Correction", 628, 0, 0, 1, 1
+    LTEXT "Ahorro energético (experimental)", 629, 0, 0, 1, 1
     CONTROL "Ripple Correction", IDC_GEN_RIPPLE, "Button", BS_AUTO3STATE | WS_TABSTOP, 8, 81, 154, 14
     CONTROL "Straight Correction", IDC_GEN_STRAIGHT, "Button", BS_AUTO3STATE | WS_TABSTOP, 170, 81, 152, 14
     LTEXT "Energía y suspensión", IDC_GROUP_POWER, 8, 99, 314, 11
@@ -158,6 +161,9 @@ BEGIN
     COMBOBOX IDC_GEN_SLEEP_RF, 270, 113, 52, 90, CBS_DROPDOWNLIST | WS_TABSTOP
     
     CONTROL "Ahorro energético (experimental)", IDC_GEN_POWER, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 8, 143, 314, 13
+    CONTROL "", 630, "Static", SS_OWNERDRAW, 0, 0, 1, 1
+    CONTROL "", 631, "Static", SS_OWNERDRAW, 0, 0, 1, 1
+    CONTROL "", 632, "Static", SS_OWNERDRAW, 0, 0, 1, 1
     LTEXT "Administración de perfiles", IDC_GROUP_PROFILES, 8, 159, 314, 11
     PUSHBUTTON "Copiar perfil", IDC_PROFILE_COPY, 8, 172, 100, 15
     PUSHBUTTON "Perfil individual", IDC_MENU_PROFILE, 112, 172, 100, 15
@@ -195,7 +201,7 @@ BEGIN
     COMBOBOX IDC_TFT_LAYER, 266, 2, 56, 75, CBS_DROPDOWNLIST | WS_TABSTOP
     CONTROL "", IDC_TFT_PREVIEW, "Static", SS_OWNERDRAW | SS_NOTIFY, 8, 22, 144, 144
     LTEXT "Fotogramas", IDC_GROUP_TFT_FRAMES, 160, 22, 162, 11
-    LTEXT "", IDC_TFT_FRAME, 160, 36, 162, 11
+    RTEXT "", IDC_TFT_FRAME, 160, 36, 162, 11, SS_CENTERIMAGE
     PUSHBUTTON "Añadir", IDC_TFT_APPEND, 160, 52, 16, 14
     PUSHBUTTON "Duplicar", IDC_TFT_DUP, 180, 52, 16, 14
     PUSHBUTTON "Quitar", IDC_TFT_REMOVE, 200, 52, 16, 14

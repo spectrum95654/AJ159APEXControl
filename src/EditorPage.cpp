@@ -16,6 +16,7 @@ namespace {
 using namespace gdi_engine;
 LRESULT CALLBACK pageTheme(HWND h,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR id,DWORD_PTR){
     if(msg==WM_NCDESTROY){RemoveWindowSubclass(h,pageTheme,id);return DefSubclassProc(h,msg,wp,lp);}
+    if(msg==WM_DRAWITEM&&wp>=630&&wp<=632){auto d=reinterpret_cast<const DRAWITEMSTRUCT*>(lp);if(d){fill(d->hDC,d->rcItem,theme_for_window(h).border);return TRUE;}}
     if(msg==WM_ERASEBKGND){RECT r{};GetClientRect(h,&r);fill(reinterpret_cast<HDC>(wp),r,theme_for_window(h).background);return 1;}
     if(msg==WM_DPICHANGED_AFTERPARENT){layoutEditorPage(h);PostMessageW(GetAncestor(h,GA_ROOT),PageLayoutChanged,0,0);}
     if(msg==gdi_engine_theme_changed()){RedrawWindow(h,nullptr,nullptr,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);return 0;}
@@ -26,6 +27,11 @@ LRESULT CALLBACK pageTheme(HWND h,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR id,DWORD
         return reinterpret_cast<LRESULT>(GetStockObject(DC_BRUSH));
     }
     return DefSubclassProc(h,msg,wp,lp);
+}
+template<Glyph G> void menuIcon(HDC dc,RECT r,COLORREF ink,COLORREF paper) noexcept {
+    const int h=r.bottom-r.top,cy=(r.top+r.bottom)/2;const int n=(std::max)(1,h*2/3);
+    draw_ui_glyph(dc,r.left+n/2,cy,n,G,ink,paper);
+    draw_ui_glyph(dc,r.right-h/6,cy,(std::max)(1,h/3),Glyph::ArrowDown,ink,paper);
 }
 ActionPresentation presentation(int id){
     ActionPresentation a{};a.show_icon=false;a.layout.radius=6;
@@ -42,7 +48,12 @@ ActionPresentation presentation(int id){
     case IDC_MACRO_ADD:icon(Glyph::Add);break;case IDC_MACRO_UPDATE:icon(Glyph::Edit);break;case IDC_MACRO_REMOVE:icon(Glyph::Remove);break;
     case IDC_MACRO_UP:icon(Glyph::ArrowUp);break;case IDC_MACRO_MOVE_DOWN:icon(Glyph::ArrowDown);break;case IDC_MACRO_CLEAR:icon(Glyph::Eraser);break;
     case IDC_MACRO_ERASE:icon(Glyph::Delete);a.icon_color=RGB(209,52,56);break;
-    case IDC_MENU_MACRO_FILE:case IDC_MENU_TFT_FILE:icon(Glyph::FolderOpen);break;case IDC_MENU_MACRO_CLIP:icon(Glyph::Copy);break;
+    case IDC_MENU_MACRO_FILE:icon(Glyph::FolderOpen);a.painter=menuIcon<Glyph::FolderOpen>;a.layout.icon_size=22;break;
+    case IDC_MENU_MACRO_CLIP:icon(Glyph::Copy);a.painter=menuIcon<Glyph::Copy>;a.layout.icon_size=22;break;
+    case IDC_MENU_TFT_FILE:icon(Glyph::FolderOpen);break;
+    case IDC_PROFILE_COPY:a.show_icon=true;a.custom_glyph=Glyph::Copy;a.layout.icon_size=14;break;
+    case IDC_TFT_CLEAR_DEVICE:a.show_icon=true;a.show_text=true;a.custom_glyph=Glyph::Delete;a.layout.icon_size=14;break;
+    case IDC_TFT_PARTIAL:a.show_icon=true;a.custom_glyph=Glyph::Selection;a.layout.icon_size=14;break;
     case IDC_TFT_NEW:icon(Glyph::FileAdd);break;case IDC_TFT_PEN:icon(Glyph::Brush);break;case IDC_TFT_ERASER:icon(Glyph::Eraser);break;
     case IDC_TFT_RECT:icon(Glyph::Rectangle);break;case IDC_TFT_TEXT:icon(Glyph::Text);break;case IDC_TFT_CROP:icon(Glyph::Crop);break;case IDC_TFT_COLOR:icon(Glyph::Palette);break;
     case IDC_TFT_UNDO:icon(Glyph::Undo);break;case IDC_TFT_REDO:icon(Glyph::Redo);break;case IDC_TFT_ROTATE:icon(Glyph::RotateRight);break;case IDC_TFT_FLIP:icon(Glyph::FlipHorizontal);break;
@@ -61,7 +72,7 @@ void replaceControl(HWND page,HWND old,const wchar_t* cls){
     RECT r{};GetWindowRect(old,&r);MapWindowPoints(nullptr,page,reinterpret_cast<POINT*>(&r),2);
     const auto font=SendMessageW(old,WM_GETFONT,0,0);wchar_t text[512]{};GetWindowTextW(old,text,512);
     SetWindowLongPtrW(old,GWLP_ID,0);HWND next=nullptr;
-    if(toggle)next=create_toggle(page,id,text,false);else if(radio)next=create_radio(page,id,text,id==IDC_DPI_ACTIVE_BASE,false);else if(button)next=create_action_button(page,id,text,presentation(id));
+    if(toggle)next=create_toggle(page,id,text,false);else if(radio)next=create_radio(page,id,text,id==IDC_DPI_ACTIVE_BASE,false);else if(button){auto a=presentation(id);if(id==IDC_APPLY&&GetDlgItem(page,IDC_TFT_PREVIEW)){a.show_icon=true;a.custom_glyph=Glyph::Monitor;a.layout.icon_size=14;}next=create_action_button(page,id,text,a);}
     if(combo)next=create_rounded_dropdown(page,id,theme_for_window(page),style&(WS_VISIBLE|WS_TABSTOP|WS_DISABLED|WS_GROUP|CBS_SORT));
     if(slider)next=create_slider(page,id,1,255,1);
     if(!next){SetWindowLongPtrW(old,GWLP_ID,id);return;}
@@ -72,31 +83,36 @@ void replaceControl(HWND page,HWND old,const wchar_t* cls){
     DestroyWindow(old);
 }
 }
-void layoutEditorPage(HWND page){
+void layoutEditorPage(HWND page,int availableHeight){
     using namespace gdi_engine;
     const auto dpi=window_dpi(page);auto px=[dpi](int n){return scale(n,dpi);};
     auto p=[&](int id,int x,int y,int w,int h=24){if(auto c=GetDlgItem(page,id))place(c,px(x),px(y),px(w),px(h));};
-    auto size=[&](int h){SetWindowPos(page,nullptr,0,0,px(620),px(h),SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);};
+    auto size=[&](int h){RECT old{};GetWindowRect(page,&old);if(old.right-old.left!=px(620)||old.bottom-old.top!=px(h))SetWindowPos(page,nullptr,0,0,px(620),px(h),SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);};
     if(GetDlgItem(page,IDC_MACRO_LIST)){
-        size(360);p(IDC_MACRO_SLOT_LABEL,0,0,36);p(IDC_MACRO_SLOT,42,0,90);p(IDC_MACRO_REPEAT_LABEL,144,0,85);p(IDC_MACRO_REPEAT,235,0,72);p(IDC_MACRO_RECORD,508,0,112);
+        const int height=(std::max)(360,availableHeight);size(height);p(IDC_MACRO_SLOT_LABEL,0,0,36);p(IDC_MACRO_SLOT,42,0,90);p(IDC_MACRO_REPEAT_LABEL,144,0,85);p(IDC_MACRO_REPEAT,235,0,72);p(IDC_MACRO_RECORD,508,0,112);
         const int ids[]={IDC_MACRO_ADD,IDC_MACRO_REMOVE,IDC_MACRO_UPDATE,IDC_MACRO_UP,IDC_MACRO_MOVE_DOWN,IDC_MACRO_CLEAR};for(int i=0;i<6;++i)p(ids[i],i*32,30,26);
-        p(IDC_MENU_MACRO_FILE,524,30,26);p(IDC_MENU_MACRO_CLIP,556,30,26);p(IDC_MACRO_ERASE,594,30,26);p(IDC_MACRO_LIST,0,60,620,270);p(IDC_APPLY,235,336,150);
+        p(IDC_MENU_MACRO_FILE,502,30,40);p(IDC_MENU_MACRO_CLIP,548,30,40);p(IDC_MACRO_ERASE,594,30,26);p(IDC_MACRO_LIST,0,60,620,height-90);p(IDC_APPLY,235,height-24,150);
     }else if(GetDlgItem(page,IDC_TFT_PREVIEW)){
-        size(324);const int ids[]={IDC_MENU_TFT_FILE,IDC_TFT_NEW,IDC_TFT_PEN,IDC_TFT_ERASER,IDC_TFT_RECT,IDC_TFT_TEXT,IDC_TFT_CROP,IDC_TFT_COLOR,IDC_TFT_UNDO,IDC_TFT_REDO,IDC_TFT_ROTATE,IDC_TFT_FLIP,IDC_TFT_CLEAR_LOCAL};for(int i=0;i<13;++i)p(ids[i],i*32,0,26);
+        const int height=(std::max)(360,availableHeight);RECT previousThumb{};GetClientRect(GetDlgItem(page,IDC_TFT_THUMBS),&previousThumb);size(height);const int ids[]={IDC_MENU_TFT_FILE,IDC_TFT_NEW,IDC_TFT_PEN,IDC_TFT_ERASER,IDC_TFT_RECT,IDC_TFT_TEXT,IDC_TFT_CROP,IDC_TFT_COLOR,IDC_TFT_UNDO,IDC_TFT_REDO,IDC_TFT_ROTATE,IDC_TFT_FLIP,IDC_TFT_CLEAR_LOCAL};for(int i=0;i<13;++i)p(ids[i],i*32+(i>7?18:0),0,i==7?44:26);
         p(IDC_TFT_LAYER_LABEL,490,0,44);p(IDC_TFT_LAYER,540,0,80);p(IDC_TFT_PREVIEW,0,30,256,256);p(IDC_GROUP_TFT_FRAMES,266,30,154);p(IDC_TFT_FRAME,426,30,194);
         const int frame[]={IDC_TFT_APPEND,IDC_TFT_DUP,IDC_TFT_REMOVE,IDC_TFT_LEFT,IDC_TFT_RIGHT};for(int i=0;i<5;++i)p(frame[i],266+i*32,60,26);
-        p(IDC_TFT_THUMBS,266,90,338,166);p(IDC_TFT_PREV,290,262,26);p(IDC_TFT_PLAY,322,262,26);p(IDC_TFT_NEXT,354,262,26);p(IDC_TFT_DELAY,398,262,70);p(IDC_TFT_MS_LABEL,474,262,28);p(IDC_TFT_CLEAR_DEVICE,0,292,116);p(IDC_TFT_PARTIAL,352,292,126);p(IDC_APPLY,484,292,136);
+        const int playY=height-54,footerY=height-24;
+        p(IDC_TFT_THUMBS,272,90,330,height-150);p(IDC_TFT_PREV,343,playY,26);p(IDC_TFT_PLAY,375,playY,26);p(IDC_TFT_NEXT,407,playY,26);p(IDC_TFT_DELAY,439,playY,70);p(IDC_TFT_MS_LABEL,515,playY,28);p(IDC_TFT_CLEAR_DEVICE,0,footerY,116);p(IDC_TFT_PARTIAL,352,footerY,126);p(IDC_APPLY,484,footerY,136);
+        if(previousThumb.bottom!=px(height-150)||previousThumb.right!=px(330))PostMessageW(page,PageTftLayout,0,0);
     }else if(GetDlgItem(page,IDC_DPI_LIMIT)){
         size(294);p(IDC_RESET_DPI,0,0,26);p(IDC_DPI_LIMIT_LABEL,278,0,80);p(IDC_DPI_LIMIT,364,0,174);p(IDC_DPI_LIMIT_VALUE,544,0,76);
         const int xs[]={0,68,160,218,454,524},ws[]={62,86,52,230,64,96};for(int i=0;i<6;++i)p(610+i,xs[i],30,ws[i],18);
         for(int i=0;i<8;++i){const int y=54+30*i;p(600+i,0,y,62);p(IDC_DPI_ENABLED_BASE+i,97,y,28);p(IDC_DPI_ACTIVE_BASE+i,174,y,28);p(IDC_DPI_X_BASE+i,218,y,230);p(IDC_DPI_Y_BASE+i,454,y,64);p(IDC_DPI_RGB_BASE+i,524,y,96);}
     }else if(GetDlgItem(page,IDC_GEN_DEBOUNCE)){
-        size(270);p(IDC_RESET_PARAMETERS,0,0,26);p(IDC_GROUP_SENSOR,38,0,270);
-        p(620,0,30,118);p(IDC_GEN_DEBOUNCE,124,30,124);p(IDC_GEN_DEBOUNCE_VALUE,254,30,50);p(621,316,30,112);p(IDC_GEN_LOD,434,30,186);
-        p(622,0,60,118);p(IDC_GEN_SCROLL,124,60,124);p(IDC_GEN_SCROLL_VALUE,254,60,50);p(623,316,60,140);p(IDC_GEN_BTNWHEEL,462,60,158);
-        p(624,0,90,118);p(IDC_GEN_DOUBLE,124,90,180);p(IDC_GEN_RIPPLE,0,120,304);p(IDC_GEN_STRAIGHT,316,120,304);
-        p(IDC_GROUP_POWER,0,150,620,18);p(625,0,174,118);p(IDC_GEN_SLEEP_BT,124,174,180);p(626,316,174,140);p(IDC_GEN_SLEEP_RF,462,174,158);p(IDC_GEN_POWER,0,204,310);
-        p(IDC_GROUP_PROFILES,316,204,304);p(IDC_PROFILE_COPY,0,234,202);p(IDC_MENU_PROFILE,208,234,202);p(IDC_MENU_BACKUP,416,234,204);
+        size(306);p(IDC_RESET_PARAMETERS,0,0,26);p(IDC_GROUP_SENSOR,0,30,130,18);p(630,136,39,484,1);
+        p(621,319,54,138);p(IDC_GEN_LOD,463,54,157);
+        p(620,0,84,138);p(IDC_GEN_DEBOUNCE,144,84,107);p(IDC_GEN_DEBOUNCE_VALUE,257,84,44);p(624,319,84,138);p(IDC_GEN_DOUBLE,463,84,157);
+        p(622,0,114,138);p(IDC_GEN_SCROLL,144,114,107);p(IDC_GEN_SCROLL_VALUE,257,114,44);p(623,319,114,138);p(IDC_GEN_BTNWHEEL,463,114,157);
+        p(627,0,144,255);p(IDC_GEN_RIPPLE,261,144,40);p(628,319,144,255);p(IDC_GEN_STRAIGHT,580,144,40);
+        p(IDC_GROUP_POWER,0,174,145,18);p(631,151,183,469,1);
+        p(625,0,198,138);p(IDC_GEN_SLEEP_BT,144,198,157);p(626,319,198,138);p(IDC_GEN_SLEEP_RF,463,198,157);
+        p(629,0,228,255);p(IDC_GEN_POWER,261,228,40);
+        p(IDC_GROUP_PROFILES,0,258,160,18);p(632,166,267,454,1);p(IDC_PROFILE_COPY,0,282,202);p(IDC_MENU_PROFILE,208,282,202);p(IDC_MENU_BACKUP,416,282,204);
     }
 }
 void styleEditorPage(HWND page,bool embedded){

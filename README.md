@@ -1,16 +1,20 @@
-# AJ159APEXControl
+# AjazzControl
 
 **Configurador independiente para el mouse AJAZZ AJ159 APEX.**
 
-Windows 10/11 x64 · C++17 y Win32 nativo · Español · **v0.2.6 (candidata de integración de interfaz)**
+Windows 10/11 x64 · C++17 y Win32 nativo · Español · **v0.2.7 (candidata de revisión visual)**
 
 Desarrollado por **Abel Elias Ledo Amachi (By Abel Ledo)** — **Spectrum Engineer Technologies**.
 
 Permite leer y modificar la configuración del mouse mediante HID, sin instalar el software de AJAZZ ni controladores adicionales. Los ajustes se guardan en el dispositivo; la aplicación verifica las escrituras mediante relectura. No necesita permanecer abierta para que los ajustes aplicados sigan funcionando.
 
-## v0.2.6 — estado de validación
+## v0.2.7 — estado de validación
 
-Reorganización de los cinco apartados con GDIEngine, tema claro blanco, encabezado de 28 px, separación de 4 px hasta la navegación y filas principales de 24 px con separación vertical de 6 px (96 DPI). Icono Mouse del catálogo y créditos compactos. Las pruebas portátiles pasan; queda pendiente compilar y verificar la interfaz con MSVC y el dispositivo real. Véase `docs/AUDITORIA_V0.2.6.md`.
+Nuevo nombre AjazzControl, icono Crosshair, navegación de 20 px, Botones y Parámetros reorganizados y ajustes de Macros/TFT. Se mantienen 4 px entre encabezado y navegación, 6 px entre filas y fondo claro blanco. Los protocolos HID se conservan.
+
+**Actualización desde AJ159APEXControl:** desinstala la versión anterior antes de instalar esta versión, o deshabilita su tarea de reloj si usabas el ejecutable portátil. La aplicación no registra una segunda tarea si encuentra la anterior habilitada. La carpeta antigua se conserva; no se migran automáticamente preferencias, macros ni diseños. La nueva carpeta es `%LOCALAPPDATA%\GDIEngineApps\AjazzControl`. Se conserva el identificador del mutex HID para evitar operaciones simultáneas con versiones antiguas.
+
+Consulta `docs/AUDITORIA_V0.2.7.md` para el alcance y las pruebas pendientes en Windows.
 
 ## Características
 
@@ -44,7 +48,7 @@ Validación y límites: [auditoría v0.2.5](docs/AUDITORIA_V0.2.5.md).
 ## Novedades de la v0.2.4 (histórico)
 
 - Macros: grabación local de teclado y cinco botones, retardo real o fijo, supresión de repetición automática, límite de espacio y liberaciones al finalizar. No se instala un hook global ni se graba fuera del área dedicada. Edición manual de F9 X/Y con signo; escritura y borrado físico experimental con confirmación y doble lectura. Los eventos F9 compactos ambiguos se rechazan.
-- Biblioteca local: los diálogos `.ajm` y `.ajt` ofrecen carpetas `Macros` y `TFT` bajo `%LOCALAPPDATA%\GDIEngineApps\AJ159APEXControl`. Se conservan formatos y se permite elegir otra ruta.
+- Biblioteca local: los diálogos `.ajm` y `.ajt` ofrecen carpetas `Macros` y `TFT` bajo `%LOCALAPPDATA%\GDIEngineApps\AjazzControl`. Se conservan formatos y se permite elegir otra ruta.
 - TFT: selección interactiva de rectángulo, borde, recorte reescalado, texto, PNG del cuadro actual y GIF animado de paleta 256 colores; envío parcial estático A5/25 con confirmación explícita. No hay respaldo de imágenes desde la base.
 - Perfiles: AJF1 para un perfil (D3/D4/D0, referencias de macro), AJB1 para ocho perfiles y veinte slots compartidos; copia e importación por USB o 2.4 GHz, conservando los campos no editables del destino y el último clic izquierdo. Seleccionar perfiles durante el respaldo es una escritura del perfil activo; se intenta restaurar el activo original. Las restauraciones son secuenciales, no atómicas. No se restaura ciegamente un bloque completo ni se reintenta tras errores.
 - Ahorro energético D3[12].4: control experimental con confirmación y verificación de bit; el efecto físico sigue pendiente.
@@ -77,7 +81,7 @@ El ZIP de fuentes no contiene binarios Windows compilados. El núcleo C++ y las 
 - Diseño A: seis apartados superiores, encabezado de GDIEngine, temas claro/oscuro, transporte y perfil visibles.
 - Editores de botones, DPI, parámetros, macros y TFT embebidos en la ventana; desplazamiento para conservar todos los controles de v0.1.24. No es todavía un rediseño píxel a píxel de las páginas.
 - `GDIEngine.lib` se compila desde `spectrum95654/GDIEngine`, rama `main`, y se enlaza estáticamente; no se distribuye una DLL del motor. Los módulos de Studio y las pruebas de desarrollo no se incluyen en el binario.
-- Tema guardado en `%LOCALAPPDATA%\GDIEngineApps\AJ159APEXControl\settings.ini`. El núcleo HID, macros, reset y TFT de v0.1.24 no cambia.
+- Tema guardado en `%LOCALAPPDATA%\GDIEngineApps\AjazzControl\settings.ini`. El núcleo HID, macros, reset y TFT de v0.1.24 no cambia.
 - Quedan por validar MSVC/Windows, disposición a 100 % DPI, transporte físico y consumo. Las listas, cuadros multilínea, captura de atajos, diálogos de archivo y el instalador aún usan elementos Win32.
 
 ## Novedades de la v0.1.24
@@ -142,11 +146,11 @@ Los binarios se generan mediante GitHub Actions y se publican en la sección **R
 
 | Paquete | Uso |
 |---|---|
-| `AJ159APEXControl_v0.2.4_Portable_x64.zip` | Extraer y ejecutar `AJ159APEXControl.exe`. No registra tareas por defecto. |
-| `AJ159APEXControl_v0.2.4_Setup_x64.exe` | Instalar, actualizar o desinstalar en Archivos de programa. Habilita la tarea de sincronización para la cuenta del escritorio. |
+| `AjazzControl_v0.2.4_Portable_x64.zip` | Extraer y ejecutar `AjazzControl.exe`. No registra tareas por defecto. |
+| `AjazzControl_v0.2.4_Setup_x64.exe` | Instalar, actualizar o desinstalar en Archivos de programa. Habilita la tarea de sincronización para la cuenta del escritorio. |
 | `SHA256SUMS.txt` | Verificar la integridad de los paquetes. |
 
-El instalador nativo utiliza `%ProgramFiles%\AJ159APEXControl` (normalmente `C:\Program Files\AJ159APEXControl`). Crea accesos directos en el escritorio público y en el menú Inicio común, registra la desinstalación para el equipo y muestra la ruta al terminar. Solo el instalador y el desinstalador requieren elevación UAC; el configurador y la tarea de reloj se ejecutan con permisos normales.
+El instalador nativo utiliza `%ProgramFiles%\AjazzControl` (normalmente `C:\Program Files\AjazzControl`). Crea accesos directos en el escritorio público y en el menú Inicio común, registra la desinstalación para el equipo y muestra la ruta al terminar. Solo el instalador y el desinstalador requieren elevación UAC; el configurador y la tarea de reloj se ejecutan con permisos normales.
 
 La tarea automática corresponde a la cuenta del escritorio que realizó la primera instalación; una actualización conserva esa cuenta. Las demás cuentas pueden habilitar su propia tarea desde la aplicación y deben desactivarla antes de desinstalar. Cierra la aplicación antes de actualizar o desinstalar; no se fuerza la interrupción de operaciones HID. Al desinstalar desde la copia instalada, se usa un auxiliar en una carpeta protegida de Archivos de programa; su limpieza se programa para el siguiente reinicio. No se migra la instalación anterior de AppData: desinstálala primero si todavía existe.
 
@@ -209,7 +213,7 @@ Solicita una confirmación explícita, ya que elimina los ajustes personalizados
 | Abrir la interfaz | Sí, un intento | Sí, un intento |
 | Inicio de sesión, desbloqueo y reanudación (suspensión/hibernación) | Registro automático al abrir la GUI | Sí, para la cuenta registrada por el instalador |
 
-La tarea ejecuta directamente `AJ159APEXControl.exe --auto-clock` sin CMD ni PowerShell. Utiliza los disparadores de inicio de sesión, desbloqueo y eventos de reanudación, con un retraso de 10 segundos y hasta 12 intentos separados por 5 segundos si falla el envío (límite de tarea: 2 minutos). En un arranque en frío se ejecuta **después de iniciar sesión**, no antes.
+La tarea ejecuta directamente `AjazzControl.exe --auto-clock` sin CMD ni PowerShell. Utiliza los disparadores de inicio de sesión, desbloqueo y eventos de reanudación, con un retraso de 10 segundos y hasta 12 intentos separados por 5 segundos si falla el envío (límite de tarea: 2 minutos). En un arranque en frío se ejecuta **después de iniciar sesión**, no antes.
 
 La base debe estar conectada, aunque el mouse puede estar apagado. El envío usa la hora local de Windows; no hay lectura de confirmación del reloj. Al cerrar la interfaz finaliza su proceso. La tarea invoca el mismo ejecutable temporalmente y termina al finalizar. No se añade un servicio ni un proceso residente.
 
@@ -220,14 +224,14 @@ La GUI registra la tarea si no existe una tarea propia válida y habilitada. Ant
 El ejecutable usa el subsistema gráfico de Windows. En CMD, `start /wait` permite esperar su finalización:
 
 ```cmd
-start /wait "" AJ159APEXControl.exe --version
-start /wait "" AJ159APEXControl.exe --help
-start /wait "" AJ159APEXControl.exe --diagnostic-all
-start /wait "" AJ159APEXControl.exe --usb --get-dpi
-start /wait "" AJ159APEXControl.exe --bluetooth --status
-start /wait "" AJ159APEXControl.exe --receiver --get-rate
-start /wait "" AJ159APEXControl.exe --usb --device-info
-start /wait "" AJ159APEXControl.exe --sync-clock
+start /wait "" AjazzControl.exe --version
+start /wait "" AjazzControl.exe --help
+start /wait "" AjazzControl.exe --diagnostic-all
+start /wait "" AjazzControl.exe --usb --get-dpi
+start /wait "" AjazzControl.exe --bluetooth --status
+start /wait "" AjazzControl.exe --receiver --get-rate
+start /wait "" AjazzControl.exe --usb --device-info
+start /wait "" AjazzControl.exe --sync-clock
 ```
 
 La selección automática es la predeterminada. Los argumentos `--usb`, `--receiver` y `--bluetooth` fijan el transporte. `--device-info` reúne el estado de batería (si está disponible), la identidad y el firmware candidato; `ID1755_V302` es una referencia observada en el software oficial, no una identificación fija del dispositivo conectado. La versión por receptor está pendiente de validación. Para las escrituras, se recomienda utilizar los editores de la interfaz.
@@ -247,11 +251,11 @@ ctest --test-dir build -C Release --output-on-failure
 
 Para usar un checkout local del motor, configura con `-DGDI_ENGINE_SOURCE_DIR="D:/ruta/GDIEngine"`. GitHub Actions obtiene `main` y registra el SHA exacto en `gdiengine-commit.txt` del paquete portable. Si el repositorio del motor es privado, crea el secreto de Actions `GDIENGINE_TOKEN` con permiso de lectura de Contents sobre GDIEngine. No guardes el token en el código.
 
-El ejecutable y el instalador se generan en `build/Release/`. El instalador integra el ejecutable de esa configuración. En GitHub, **Actions → Build AJ159APEXControl x64 → Run workflow** genera un artefacto con los dos paquetes y sus hashes si pasan la compilación y las pruebas.
+El ejecutable y el instalador se generan en `build/Release/`. El instalador integra el ejecutable de esa configuración. En GitHub, **Actions → Build AjazzControl x64 → Run workflow** genera un artefacto con los dos paquetes y sus hashes si pasan la compilación y las pruebas.
 
 ### Publicar una release
 
-Sube todos los archivos de la versión a la rama predeterminada (`main` o `master`). GitHub Actions compila, ejecuta las pruebas y publica automáticamente la versión indicada en CMake en **Releases** si aún no existe. También puedes publicar mediante un tag `vX.Y.Z` coincidente o desde **Actions → Build AJ159APEXControl x64 → Run workflow**, seleccionando la rama predeterminada y activando `publish_release`.
+Sube todos los archivos de la versión a la rama predeterminada (`main` o `master`). GitHub Actions compila, ejecuta las pruebas y publica automáticamente la versión indicada en CMake en **Releases** si aún no existe. También puedes publicar mediante un tag `vX.Y.Z` coincidente o desde **Actions → Build AjazzControl x64 → Run workflow**, seleccionando la rama predeterminada y activando `publish_release`.
 
 La publicación automática es una release normal; en la ejecución manual puedes marcar `prerelease` si prefieres una versión preliminar. Se incluyen el ZIP portable, el instalador x64 y `SHA256SUMS.txt`. El resumen del job de publicación contiene su enlace. Los pull requests solo compilan y generan artefactos.
 
@@ -270,7 +274,7 @@ ctest --test-dir build-core --output-on-failure
 ## Organización
 
 ```text
-AJ159APEXControl.cpp / .rc / .ico  Ventana, recursos e icono
+AjazzControl.cpp / .rc / .ico  Ventana, recursos e icono
 include/                         Interfaces y utilidades compartidas
 src/
   App.cpp                        Operaciones y diagnóstico

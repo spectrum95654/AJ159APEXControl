@@ -58,7 +58,7 @@ HWND viewport=nullptr,profileBox=nullptr,pageHint=nullptr;
 HFONT uiFont=nullptr;
 bool dark=false,baseAvailable=false,refreshing=false,created=false,loading=true;
 std::thread startupWorker; aj159apexcontrol::Devices startupDevices,headerDevices; std::wstring startupError;
-HWND metricsWindow=nullptr; bool refreshAfterStartup=false;
+HWND metricsWindow=nullptr,brandWindow=nullptr; bool refreshAfterStartup=false;
 constexpr UINT StartupFinished=WM_APP+3,StartupPhase=WM_APP+4;
 const wchar_t* startupLabel=L"Sincronizando reloj TFT…";
 RECT loadingRing(HWND w){RECT r{};GetClientRect(w,&r);auto n=scale(34,window_dpi(w));const int x=(r.right-n)/2,y=(r.bottom-n)/2-scale(15,window_dpi(w));return {x,y,x+n,y+n};}
@@ -72,14 +72,14 @@ bool tftBusy(){return aj159apexcontrol::isTftBusy(pages[4]);}
 std::wstring themePath() noexcept {try{
     const DWORD size=GetEnvironmentVariableW(L"LOCALAPPDATA",nullptr,0);if(!size)return {};
     std::wstring env(size,L'\0');const auto n=GetEnvironmentVariableW(L"LOCALAPPDATA",env.data(),size);if(!n||n>=size)return {};env.resize(n);
-    std::error_code ec;auto dir=std::filesystem::path(env)/L"GDIEngineApps"/L"AJ159APEXControl";std::filesystem::create_directories(dir,ec);if(ec)return {};
+    std::error_code ec;auto dir=std::filesystem::path(env)/L"GDIEngineApps"/L"AjazzControl";std::filesystem::create_directories(dir,ec);if(ec)return {};
     return (dir/L"settings.ini").wstring();
 }catch(...){return {};}}
 void themeIcon(HDC dc,RECT r,COLORREF ink,COLORREF paper,void*){draw_list_glyph(dc,dark?ListGlyph::Sun:ListGlyph::Moon,r,ink,paper);}
 void infoIcon(HDC dc,RECT r,COLORREF ink,COLORREF paper,void*){draw_list_glyph(dc,ListGlyph::Info,r,ink,paper);}
 constexpr const wchar_t* navNames[]={L"Botones",L"DPI",L"Parámetros",L"Macros",L"TFT"};
 constexpr Glyph navGlyphs[]={Glyph::Mouse,Glyph::Search,Glyph::CurveEditor,Glyph::Report,Glyph::Monitor};
-ActionPresentation navPresentation(int page){ActionPresentation a{};a.custom_glyph=navGlyphs[page];a.layout.position=ActionIconPosition::Top;a.layout.radius=6;a.layout.icon_size=17;a.layout.padding=3;a.layout.gap=2;a.selected=currentPage==page;return a;}
+ActionPresentation navPresentation(int page){ActionPresentation a{};a.custom_glyph=navGlyphs[page];a.layout.position=ActionIconPosition::Top;a.layout.radius=6;a.layout.icon_size=20;a.layout.padding=3;a.layout.gap=2;a.selected=currentPage==page;return a;}
 
 HDEVNOTIFY notifications=nullptr;
 std::optional<Mode> active;
@@ -161,8 +161,8 @@ bool refreshDevices(HWND w,bool manualStatus=false,const aj159apexcontrol::Devic
 }
 void show(const std::wstring& s){if(s.empty())return;auto owner=GetAncestor(combo,GA_ROOT);if(!owner)return;
     const bool error=s.rfind(L"ERROR:",0)==0;
-    if(error||s.size()>240){notice.close();aj159apexcontrol::uiMessage(owner,s.c_str(),L"Ajazz AJ159APEX",MB_OK|(error?MB_ICONERROR:MB_ICONINFORMATION));return;}
-    FloatingNoticeConfig c{};c.title=L"Ajazz AJ159APEX";c.message=s.c_str();c.position=NoticePosition::TopRight;c.duration_ms=3500;c.auto_height=true;notice.show(owner,c);
+    if(error||s.size()>240){notice.close();aj159apexcontrol::uiMessage(owner,s.c_str(),L"AjazzControl",MB_OK|(error?MB_ICONERROR:MB_ICONINFORMATION));return;}
+    FloatingNoticeConfig c{};c.title=L"AjazzControl";c.message=s.c_str();c.position=NoticePosition::TopRight;c.duration_ms=3500;c.auto_height=true;notice.show(owner,c);
 }
 void write(const std::wstring& s){HANDLE h=GetStdHandle(STD_OUTPUT_HANDLE);if(!h||h==INVALID_HANDLE_VALUE){if(!AttachConsole(ATTACH_PARENT_PROCESS))return;h=GetStdHandle(STD_OUTPUT_HANDLE);}if(!h||h==INVALID_HANDLE_VALUE)return;std::wstring line=s+L"\r\n";DWORD mode=0,n=0;if(GetConsoleMode(h,&mode)){WriteConsoleW(h,line.data(),static_cast<DWORD>(line.size()),&n,nullptr);return;}const auto b=aj159apexcontrol::utf8(line);if(!b.empty())WriteFile(h,b.data(),static_cast<DWORD>(b.size()),&n,nullptr);}
 HWND control(HWND parent,LPCWSTR type,LPCWSTR text,DWORD style,int x,int y,int w,int h,int id=0,DWORD ex=0){
@@ -223,29 +223,42 @@ void positionPage(){
     const int width=r.right-r.left,height=r.bottom-r.top;
     SetWindowPos(h,nullptr,std::max(0,static_cast<int>(v.right-width)/2),-pageScroll.position(),width,height,SWP_NOZORDER|SWP_NOACTIVATE);
 }
+LRESULT CALLBACK brandProc(HWND h,UINT m,WPARAM wp,LPARAM lp,UINT_PTR id,DWORD_PTR){
+    if(m==WM_NCDESTROY){RemoveWindowSubclass(h,brandProc,id);return DefSubclassProc(h,m,wp,lp);}
+    if(m==WM_ERASEBKGND)return 1;
+    if(m==gdi_engine_theme_changed()){InvalidateRect(h,nullptr,FALSE);return 0;}
+    if(m==WM_NCHITTEST)return HTTRANSPARENT;
+    if(m==WM_PAINT){PaintScope ps(h);paint_frame(h,ps.dc(),[&](HDC dc){RECT b{};GetClientRect(h,&b);auto t=theme_for_window(h);fill(dc,b,t.background);draw_ui_glyph(dc,b.right/2,b.bottom/2,(std::min)(b.right,b.bottom),Glyph::Crosshair,t.text,t.background);});return 0;}
+    return DefSubclassProc(h,m,wp,lp);
+}
 void layout(HWND w){
     if(!created)return;RECT r{};GetClientRect(w,&r);const auto dpi=window_dpi(w);auto px=[dpi](int n){return scale(n,dpi);};
     const int W=r.right,H=r.bottom,margin=px(10),inner=W-2*margin;
     auto pos=[&](int id,int x,int y,int a,int b){if(auto h=GetDlgItem(w,id))place(h,x,y,a,b);};
     header.place(W,dpi);
+    if(brandWindow)place(brandWindow,px(header_margin),(px(header_height)-px(header_icon_size))/2,px(header_icon_size),px(header_icon_size));
     if(metricsWindow){const int left=px(174),right=W-px(96);place(metricsWindow,left,0,std::max(1,right-left),px(header_height));}
     if(loading){for(int i=0;i<5;++i)showControl(w,NavBase+i,false);for(int id:{TransportLabel,ModeBox,RefreshButton,RateLabel,Rate,Apply,ProfileBox,PageHint})showControl(w,id,false);for(auto h:{connection,batteryLabel,dpiLabel,lodLabel,viewport})ShowWindow(h,SW_HIDE);pageScroll.set_range(0,1);if(loading_animation_active(w))set_loading_animation(w,true,loadingRing(w));InvalidateRect(w,nullptr,FALSE);return;}
     for(int i=0;i<5;++i)showControl(w,NavBase+i,true);
     const int top=px(header_height)+px(4);
     for(int id:{TransportLabel,ModeBox,RefreshButton})showControl(w,id,false);
     for(auto h:{connection,batteryLabel,dpiLabel,lodLabel})ShowWindow(h,SW_HIDE);
-    const int navY=top,navH=px(42),gap=px(4);
+    const int navY=top,navH=px(46),gap=px(4);
     for(int i=0;i<5;++i){const int x=margin+(inner+gap)*i/5;const int right=margin+(inner+gap)*(i+1)/5-gap;pos(NavBase+i,x,navY,right-x,navH);}
-    int y=navY+navH+px(6);showControl(w,ProfileBox,currentPage==0&&active.has_value());if(currentPage==0){pos(ProfileBox,W-margin-px(108),y,px(108),px(24));}const bool general=currentPage==2,rate=active&&aj159apexcontrol::supportsRate(*active);
-    for(int id:{RateLabel,Rate})showControl(w,id,general&&rate);showControl(w,Apply,false);
-    if(general&&rate){pos(RateLabel,margin,y,px(170),px(24));pos(Rate,margin+px(172),y,px(106),px(24));y+=px(30);}
+    const int y=navY+navH+px(6);const bool general=currentPage==2,rate=active&&aj159apexcontrol::supportsRate(*active);
+    const bool showProfile=(currentPage==0||general)&&active&&pages[currentPage].window;
+    showControl(w,ProfileBox,showProfile);
+    for(int id:{RateLabel,Rate})showControl(w,id,general&&rate&&pages[2].window);showControl(w,Apply,false);
     const int bottom=H-px(6);const int area=std::max(px(40),bottom-y);
     const bool editor=currentPage<5&&pages[currentPage].window&&IsWindowEnabled(pages[currentPage].window);
     ShowWindow(viewport,editor?SW_SHOW:SW_HIDE);ShowWindow(pageHint,!editor?SW_SHOW:SW_HIDE);
     place(pageHint,margin,y,inner,px(38));
-    if(editor){RECT pr{};GetWindowRect(pages[currentPage].window,&pr);const int ph=pr.bottom-pr.top;
+    if(editor){if(currentPage==3||currentPage==4)aj159apexcontrol::layoutEditorPage(pages[currentPage].window,MulDiv(area,96,dpi));RECT pr{};GetWindowRect(pages[currentPage].window,&pr);const int ph=pr.bottom-pr.top;
         pageScroll.set_range(ph,area,px(28));const int scrollW=pageScroll.visible()?px(16):0;
-        place(viewport,margin,y,inner-scrollW,area);if(currentPage==0)SetWindowPos(profileBox,HWND_TOP,W-margin-px(108)-scrollW,y,px(108),px(24),SWP_NOACTIVATE);pageScroll.place(W-margin-px(14),y,area,dpi);positionPage();
+        place(viewport,margin,y,inner-scrollW,area);pageScroll.place(W-margin-px(14),y,area,dpi);positionPage();
+        const int pageLeft=margin+(std::max)(0,(inner-scrollW-px(620))/2);
+        if(showProfile)SetWindowPos(profileBox,HWND_TOP,pageLeft+px(512),y,px(108),px(24),SWP_NOACTIVATE);
+        if(general&&rate){SetWindowPos(GetDlgItem(w,RateLabel),HWND_TOP,pageLeft,y+px(54),px(138),px(24),SWP_NOACTIVATE);SetWindowPos(combo,HWND_TOP,pageLeft+px(144),y+px(54),px(157),px(24),SWP_NOACTIVATE);}
     }else{pageScroll.set_range(0,1);}
     InvalidateRect(w,nullptr,FALSE);
 }
@@ -263,7 +276,9 @@ LRESULT CALLBACK wnd(HWND w,UINT m,WPARAM wp,LPARAM lp){
     settingsPath=themePath();dark=!settingsPath.empty()&&GetPrivateProfileIntW(L"UI",L"Dark",0,settingsPath.c_str())!=0;
     set_window_theme(w,dark);apply_window_frame(w,dark);uiFont=create_font(window_dpi(w));
     const HeaderButton hb[]={{ThemeButton,L"Cambiar tema",HeaderCommand::Action,themeIcon},{Credits,L"Créditos",HeaderCommand::Action,infoIcon},{0,L"Cerrar",HeaderCommand::Close}};
-    if(!header.create(w,{L"Ajazz AJ159APEX",L"",LoadIconW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(IDI_APP_ICON)),dark,hb,3}))return -1;
+    if(!header.create(w,{L"AjazzControl",L"",LoadIconW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(IDI_APP_ICON)),dark,hb,3}))return -1;
+    brandWindow=CreateWindowExW(0,L"STATIC",L"",WS_CHILD|WS_VISIBLE,0,0,1,1,header.hwnd(),nullptr,GetModuleHandleW(nullptr),nullptr);
+    if(!brandWindow||!SetWindowSubclass(brandWindow,brandProc,1,0))return -1;
     metricsWindow=CreateWindowExW(0,L"STATIC",L"",WS_CHILD|WS_VISIBLE,0,0,1,1,header.hwnd(),nullptr,GetModuleHandleW(nullptr),nullptr);if(!metricsWindow||!SetWindowSubclass(metricsWindow,metricsProc,1,0))return -1;
     control(w,L"STATIC",L"Transporte",0,0,0,1,1,TransportLabel);
     connection=control(w,L"STATIC",L"Detectando...",SS_CENTERIMAGE|SS_ENDELLIPSIS,0,0,1,1);
@@ -271,11 +286,11 @@ LRESULT CALLBACK wnd(HWND w,UINT m,WPARAM wp,LPARAM lp){
     dpiLabel=control(w,L"STATIC",L"DPI: —",SS_LEFT,0,0,1,1);lodLabel=control(w,L"STATIC",L"LOD: —",SS_LEFT,0,0,1,1);ShowWindow(batteryLabel,SW_HIDE);
     profileBox=control(w,L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_TABSTOP,0,0,1,1,ProfileBox);for(unsigned i=1;i<=8;++i){auto name=L"Perfil "+std::to_wstring(i);SendMessageW(profileBox,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(name.c_str()));}EnableWindow(profileBox,FALSE);
     for(int i=0;i<5;++i){auto h=create_action_button(w,NavBase+i,navNames[i],navPresentation(i));if(!h)return -1;if(uiFont)SendMessageW(h,WM_SETFONT,reinterpret_cast<WPARAM>(uiFont),FALSE);}
-    WNDCLASSW vc{};vc.lpfnWndProc=viewportProc;vc.hInstance=GetModuleHandleW(nullptr);vc.lpszClassName=L"AJ159APEXControl.Viewport";RegisterClassW(&vc);
+    WNDCLASSW vc{};vc.lpfnWndProc=viewportProc;vc.hInstance=GetModuleHandleW(nullptr);vc.lpszClassName=L"AjazzControl.Viewport";RegisterClassW(&vc);
     viewport=CreateWindowExW(WS_EX_CONTROLPARENT,vc.lpszClassName,L"",WS_CHILD|WS_CLIPCHILDREN|WS_CLIPSIBLINGS,0,0,1,1,w,nullptr,vc.hInstance,nullptr);
     if(!viewport||!pageScroll.create(w,ScrollId,Axis::Vertical,theme_for_window(w)))return -1;
     pageHint=control(w,L"BUTTON",L"Detectando...",WS_TABSTOP,0,0,1,1,PageHint);
-    control(w,L"STATIC",L"Frecuencia de sondeo (Hz)",SS_CENTERIMAGE,0,0,1,1,RateLabel);
+    control(w,L"STATIC",L"Frecuencia (Hz)",SS_CENTERIMAGE,0,0,1,1,RateLabel);
     combo=control(w,L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_TABSTOP,0,0,1,1,Rate);control(w,L"BUTTON",L"Aplicar frecuencia",WS_TABSTOP,0,0,1,1,Apply);
     if(!combo||!profileBox||!connection||!batteryLabel||!dpiLabel||!lodLabel||!pageHint)return -1;
     created=true;updatePage(w);
@@ -319,8 +334,8 @@ case WM_COMMAND:
         cfg.initialize=[](HWND panel,RECT b,unsigned dpi,void*) noexcept {ActionPresentation a{};a.glyph=Action::Close;a.show_icon=true;a.show_text=false;a.layout.radius=6;a.layout.icon_size=12;a.layout.padding=2;auto close=create_action_button(panel,301,L"Cerrar",a);if(!close)return false;place(close,b.right-scale(24,dpi),b.top,scale(24,dpi),scale(24,dpi));return true;};
         cfg.message=[](HWND panel,UINT m,WPARAM wp,LPARAM,LRESULT& result,void*) noexcept {if(m==WM_COMMAND&&LOWORD(wp)==301){PostMessageW(panel,WM_CLOSE,0,0);result=0;return true;}return false;};
         cfg.paint=[](HDC dc,RECT b,unsigned dpi,const Theme& t,void*) noexcept {auto px=[dpi](int n){return scale(n,dpi);};GdiOwner<HFONT> f(create_font(dpi)),small(create_font(dpi,11)),slogan(create_font(dpi,13));DrawContext c(dc,dpi,t);
-          c.text({b.left+px(5),b.top,b.right-px(30),b.top+px(24)},L"AJ159APEXControl v" AJ_VERSION_WIDE L" x64",f.get(),t.text);
-          draw_ui_glyph(dc,b.left+px(36),b.top+px(66),px(58),Glyph::Mouse,t.text,t.surface);
+          c.text({b.left+px(5),b.top,b.right-px(30),b.top+px(24)},L"AjazzControl v" AJ_VERSION_WIDE L" x64",f.get(),t.text);
+          draw_ui_glyph(dc,b.left+px(36),b.top+px(66),px(58),Glyph::Crosshair,t.text,t.surface);
           const wchar_t* lines[]={L"Control integral. Eficiencia nativa.",L"Desarrollado por Abel Elias Ledo Amachi",L"C++ nativo · Win32 · x64 · GDIEngine",L"a.ledo.amachi@gmail.com",L"Proyecto independiente, no afiliado a AJAZZ."};
           for(int i=0;i<5;++i){const int y=b.top+px(26+15*i);c.text({b.left+px(72),y,b.right-px(2),y+px(15)},lines[i],i==0?slogan.get():i==4?small.get():f.get(),i==0?t.accent:i==4?t.muted:t.text,DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_NOPREFIX);}};
         show_popup_panel(header.button(1),cfg);return 0;
@@ -359,8 +374,8 @@ case WM_DESTROY:created=false;set_loading_animation(w,false);if(startupWorker.jo
 bool editorGridChild(HWND h){for(auto p=h;p&&p!=viewport;p=GetParent(p)){const int id=GetDlgCtrlID(p);if(id==IDC_TFT_THUMBS||id==IDC_MACRO_LIST)return true;}return false;}
 int gui(HINSTANCE instance,int showCmd){
     INITCOMMONCONTROLSEX controls{sizeof(INITCOMMONCONTROLSEX),ICC_BAR_CLASSES|ICC_STANDARD_CLASSES};if(!InitCommonControlsEx(&controls))return 1;
-    WNDCLASSEXW wc{};wc.cbSize=sizeof(wc);wc.lpfnWndProc=wnd;wc.hInstance=instance;wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);wc.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(IDI_APP_ICON));wc.hIconSm=wc.hIcon;wc.lpszClassName=L"AJ159APEXControlWindow";if(!RegisterClassExW(&wc))return 1;
-    DWORD style=WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN;const auto dpi=GetDpiForSystem();HWND w=CreateWindowW(wc.lpszClassName,L"Ajazz AJ159APEX",style,CW_USEDEFAULT,CW_USEDEFAULT,scale(CompactWidth,dpi),scale(ClientHeight,dpi),nullptr,nullptr,instance,nullptr);if(!w){if(uiFont){DeleteObject(uiFont);uiFont=nullptr;}return 1;}
+    WNDCLASSEXW wc{};wc.cbSize=sizeof(wc);wc.lpfnWndProc=wnd;wc.hInstance=instance;wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);wc.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(IDI_APP_ICON));wc.hIconSm=static_cast<HICON>(LoadImageW(instance,MAKEINTRESOURCEW(IDI_APP_ICON),IMAGE_ICON,GetSystemMetrics(SM_CXSMICON),GetSystemMetrics(SM_CYSMICON),LR_SHARED));if(!wc.hIconSm)wc.hIconSm=wc.hIcon;wc.lpszClassName=L"AjazzControlWindow";if(!RegisterClassExW(&wc))return 1;
+    DWORD style=WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN;const auto dpi=GetDpiForSystem();HWND w=CreateWindowW(wc.lpszClassName,L"AjazzControl",style,CW_USEDEFAULT,CW_USEDEFAULT,scale(CompactWidth,dpi),scale(ClientHeight,dpi),nullptr,nullptr,instance,nullptr);if(!w){if(uiFont){DeleteObject(uiFont);uiFont=nullptr;}return 1;}
     ShowWindow(w,showCmd);MSG msg{};BOOL rc;
     while((rc=GetMessageW(&msg,nullptr,0,0))>0){
         update_focus_input(msg);
@@ -380,7 +395,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int showCmd){
         if(cmd==L"--auto-clock"&&pos==argc){LocalFree(argv);return aj159apexcontrol::autoClock();}
         int hz=0;const bool numeric=cmd==L"--set-rate"||cmd==L"--set-debounce"||cmd==L"--set-profile"||cmd==L"--set-dpi1";
         if(numeric){if(pos+1!=argc)throw std::runtime_error("Falta valor numérico.");wchar_t* end=nullptr;long n=wcstol(argv[pos],&end,10);if(end==argv[pos]||*end||n<1||n>65535)throw std::runtime_error("Valor inválido.");hz=static_cast<int>(n);}else if(pos!=argc)throw std::runtime_error("Argumentos inválidos.");
-        if(cmd==L"--version")write(L"AJ159APEXControl " AJ_VERSION_WIDE L" (x64)");else if(cmd==L"--help")write(L"AJ159APEXControl [--receiver | --usb | --bluetooth] comando: --sync-clock | --tft-info | --get-rate | --set-rate Hz | --list | --status | --get-d3 | --get-dpi | --get-buttons | --get-profile | --diagnostic-all | --set-debounce ms | --set-profile 1-8 | --set-dpi1 DPI | --mute-forward | --restore-forward | --firmware | --identity | --device-info | --version | --enable-clock-task | --disable-clock-task");else {if(automatic&&cmd!=L"--tft-info"&&cmd!=L"--sync-clock"&&cmd!=L"--list"&&cmd!=L"--enable-clock-task"&&cmd!=L"--disable-clock-task"){
+        if(cmd==L"--version")write(L"AjazzControl " AJ_VERSION_WIDE L" (x64)");else if(cmd==L"--help")write(L"AjazzControl [--receiver | --usb | --bluetooth] comando: --sync-clock | --tft-info | --get-rate | --set-rate Hz | --list | --status | --get-d3 | --get-dpi | --get-buttons | --get-profile | --diagnostic-all | --set-debounce ms | --set-profile 1-8 | --set-dpi1 DPI | --mute-forward | --restore-forward | --firmware | --identity | --device-info | --version | --enable-clock-task | --disable-clock-task");else {if(automatic&&cmd!=L"--tft-info"&&cmd!=L"--sync-clock"&&cmd!=L"--list"&&cmd!=L"--enable-clock-task"&&cmd!=L"--disable-clock-task"){
             const auto devices=aj159apexcontrol::detectDevices();if(!devices.active)throw std::runtime_error("Sin transporte activo unico; especifica --receiver, --usb o --bluetooth.");mode=*devices.active;}
             write(aj159apexcontrol::execute(cmd,hz,mode));}
     }catch(const std::exception& e){write(L"ERROR: "+widen(e.what()));result=1;}LocalFree(argv);return result;
