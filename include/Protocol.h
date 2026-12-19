@@ -46,7 +46,7 @@ int decode(const Block& b);
 Block buildWrite(const Block& current,int hz);
 Block buildD3Write(const Block& current,unsigned offset,unsigned value);
 Block buildDpiWrite(const Block& current,unsigned profile,unsigned level,unsigned dpi);
-enum class Setting { Debounce, Profile, Scroll, Ripple, Lod, Straight, SleepBluetooth, SleepReceiver, DoubleClick, ButtonToWheel };
+enum class Setting { Debounce, Profile, Scroll, Ripple, Lod, Straight, SleepBluetooth, SleepReceiver, DoubleClick, ButtonToWheel, PowerSave };
 inline constexpr std::array<Setting,10> GeneralFields{Setting::Debounce,Setting::Profile,Setting::Scroll,Setting::Ripple,Setting::Lod,Setting::Straight,Setting::SleepBluetooth,Setting::SleepReceiver,Setting::DoubleClick,Setting::ButtonToWheel};
 using GeneralValues=std::array<unsigned,GeneralFields.size()>;
 using MacroBytes = std::array<std::uint8_t,256>;
@@ -118,7 +118,7 @@ public:
     bool applyLevelXY(const Block& snapshot,unsigned level,unsigned x,unsigned y,unsigned rgb,bool select,Block* verified=nullptr);
     void setCountdown(unsigned seconds);
     MacroBytes readMacro(unsigned slot);
-    bool applyMacro(unsigned slot,const MacroBytes& snapshot,const MacroBytes& draft,MacroBytes* verified=nullptr);
+    bool applyMacro(unsigned slot,const MacroBytes& snapshot,const MacroBytes& draft,MacroBytes* verified=nullptr,bool allowEmpty=false);
     Block readTftVersion(); // raw AD, base only; no mouse routing
     void syncClock(unsigned year,unsigned month,unsigned day,unsigned hour,unsigned minute,unsigned second);
 };

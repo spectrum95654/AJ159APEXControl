@@ -1,5 +1,14 @@
 ## v0.2.3
 
+## v0.2.4 — ampliación experimental de funciones
+
+- Grabador local de macros, retardo fijo/medido, F9 extendido, borrado explícito de slots.
+- TFT: región parcial, recorte, rectángulo, texto, PNG y GIF.
+- Exportación/importación AJF1, respaldo AJB1 de ocho perfiles/20 macros y copia entre perfiles.
+- Carpetas locales para macros y diseños; bit experimental de ahorro D3.
+- Pruebas de formato, límites, simulación de transporte y regresión. CTest Linux 2/2; Windows y hardware no verificados.
+- Dependencia GDIEngine main estática sin cambios.
+
 - Compacta los seis apartados; elimina los cuadros de resultados y centraliza el estado.
 - Corrige la consulta del estado real de transferencia TFT, elimina mensajes antiguos al cambiar de página y mantiene bloqueo durante transferencias.
 - Elimina confirmaciones redundantes, conserva las destructivas.

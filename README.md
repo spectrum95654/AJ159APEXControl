@@ -2,7 +2,7 @@
 
 **Configurador independiente para el mouse AJAZZ AJ159 APEX.**
 
-Windows 10/11 x64 · C++17 y Win32 nativo · Español · **v0.2.3 (interfaz compacta GDIEngine)**
+Windows 10/11 x64 · C++17 y Win32 nativo · Español · **v0.2.4 (ampliación funcional experimental)**
 
 Desarrollado por **Abel Elias Ledo Amachi (By Abel Ledo)** — **Spectrum Engineer Technologies**.
 
@@ -24,6 +24,17 @@ Permite leer y modificar la configuración del mouse mediante HID, sin instalar 
 La tabla describe el alcance del código, no una certificación de todas las operaciones físicas. La batería puede reflejar la última respuesta válida. La frecuencia es el valor almacenado, no una medición de la tasa de sondeo real. En Bluetooth se oculta el selector de frecuencia; por USB se oculta la batería.
 
 El reloj de la base TFT es independiente del transporte del mouse.
+
+## Novedades de la v0.2.4
+
+- Macros: grabación local de teclado y cinco botones, retardo real o fijo, supresión de repetición automática, límite de espacio y liberaciones al finalizar. No se instala un hook global ni se graba fuera del área dedicada. Edición manual de F9 X/Y con signo; escritura y borrado físico experimental con confirmación y doble lectura. Los eventos F9 compactos ambiguos se rechazan.
+- Biblioteca local: los diálogos `.ajm` y `.ajt` ofrecen carpetas `Macros` y `TFT` bajo `%LOCALAPPDATA%\GDIEngineApps\AJ159APEXControl`. Se conservan formatos y se permite elegir otra ruta.
+- TFT: selección interactiva de rectángulo, borde, recorte reescalado, texto, PNG del cuadro actual y GIF animado de paleta 256 colores; envío parcial estático A5/25 con confirmación explícita. No hay respaldo de imágenes desde la base.
+- Perfiles: AJF1 para un perfil (D3/D4/D0, referencias de macro), AJB1 para ocho perfiles y veinte slots compartidos; copia e importación por USB o 2.4 GHz, conservando los campos no editables del destino y el último clic izquierdo. Seleccionar perfiles durante el respaldo es una escritura del perfil activo; se intenta restaurar el activo original. Las restauraciones son secuenciales, no atómicas. No se restaura ciegamente un bloque completo ni se reintenta tras errores.
+- Ahorro energético D3[12].4: control experimental con confirmación y verificación de bit; el efecto físico sigue pendiente.
+- Se mantiene GDIEngine desde `main`, enlace estático y runtime `/MT`. No se redistribuye el JS original ni se añade Electron.
+
+El ZIP de fuentes no contiene binarios Windows compilados. El núcleo C++ y las dos suites CTest pasan en Linux; MSVC, la interfaz y todas las operaciones nuevas sobre el hardware requieren comprobación. Véase [auditoría de v0.2.4](docs/AUDITORIA_V0.2.4.md).
 
 ## Novedades de la v0.2.3
 
@@ -115,8 +126,8 @@ Los binarios se generan mediante GitHub Actions y se publican en la sección **R
 
 | Paquete | Uso |
 |---|---|
-| `AJ159APEXControl_v0.2.3_Portable_x64.zip` | Extraer y ejecutar `AJ159APEXControl.exe`. No registra tareas por defecto. |
-| `AJ159APEXControl_v0.2.3_Setup_x64.exe` | Instalar, actualizar o desinstalar en Archivos de programa. Habilita la tarea de sincronización para la cuenta del escritorio. |
+| `AJ159APEXControl_v0.2.4_Portable_x64.zip` | Extraer y ejecutar `AJ159APEXControl.exe`. No registra tareas por defecto. |
+| `AJ159APEXControl_v0.2.4_Setup_x64.exe` | Instalar, actualizar o desinstalar en Archivos de programa. Habilita la tarea de sincronización para la cuenta del escritorio. |
 | `SHA256SUMS.txt` | Verificar la integridad de los paquetes. |
 
 El instalador nativo utiliza `%ProgramFiles%\AJ159APEXControl` (normalmente `C:\Program Files\AJ159APEXControl`). Crea accesos directos en el escritorio público y en el menú Inicio común, registra la desinstalación para el equipo y muestra la ruta al terminar. Solo el instalador y el desinstalador requieren elevación UAC; el configurador y la tarea de reloj se ejecutan con permisos normales.

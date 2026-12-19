@@ -8,6 +8,7 @@
 #include "GDIColorPicker.hpp"
 #include "Text.h"
 #include "Settings.h"
+#include "ProfileBackup.h"
 #include "Resource.h"
 #include "Hid.h"
 #include "DeviceManager.h"
@@ -273,7 +274,7 @@ INT_PTR CALLBACK buttonDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
 // Native controls represent the same ten D3 fields as the protocol.
 constexpr int generalIds[]={IDC_GEN_DEBOUNCE,IDC_GEN_SCROLL,IDC_GEN_RIPPLE,IDC_GEN_LOD,IDC_GEN_STRAIGHT,IDC_GEN_SLEEP_BT,IDC_GEN_SLEEP_RF,IDC_GEN_DOUBLE,IDC_GEN_BTNWHEEL};
 void generalEnabled(HWND w,State& s,bool enabled){
-    s.loaded=enabled;for(int id:{IDC_GEN_EXPORT,IDC_GEN_IMPORT,IDC_RESET_PARAMETERS})EnableWindow(GetDlgItem(w,id),enabled);
+    s.loaded=enabled;for(int id:{IDC_GEN_EXPORT,IDC_GEN_IMPORT,IDC_RESET_PARAMETERS,IDC_PROFILE_BACKUP,IDC_PROFILE_RESTORE,IDC_PROFILE_COPY,IDC_GEN_POWER,IDC_PROFILE_EXPORT_ONE,IDC_PROFILE_IMPORT_ONE})EnableWindow(GetDlgItem(w,id),enabled);
     for(int id:generalIds)EnableWindow(GetDlgItem(w,id),enabled);
     EnableWindow(GetDlgItem(w,IDC_APPLY),enabled);
 }
@@ -320,6 +321,7 @@ void generalPopulate(HWND w,State& s){
     sliderValue(w,IDC_GEN_DEBOUNCE,IDC_GEN_DEBOUNCE_VALUE,settingValue(s.block,Setting::Debounce),10);
     sliderValue(w,IDC_GEN_SCROLL,IDC_GEN_SCROLL_VALUE,settingValue(s.block,Setting::Scroll),255);
     checkValue(w,IDC_GEN_RIPPLE,settingValue(s.block,Setting::Ripple));
+    checkValue(w,IDC_GEN_POWER,settingValue(s.block,Setting::PowerSave));
     checkValue(w,IDC_GEN_STRAIGHT,settingValue(s.block,Setting::Straight));
     set(w,IDC_CONTEXT,std::wstring(modeName(s.mode))+L" | Perfil "+std::to_wstring(s.block[8]+1));
     generalEnabled(w,s,true);
@@ -350,6 +352,9 @@ void stageParameters(HWND w,State& s,const GeneralValues& v){
     checkValue(w,IDC_GEN_RIPPLE,v[3]);selectOption(w,IDC_GEN_LOD,v[4]);checkValue(w,IDC_GEN_STRAIGHT,v[5]);
     set(w,IDC_GEN_SLEEP_BT,std::to_wstring(v[6]));set(w,IDC_GEN_SLEEP_RF,std::to_wstring(v[7]));set(w,IDC_GEN_DOUBLE,std::to_wstring(v[8]));set(w,IDC_GEN_BTNWHEEL,std::to_wstring(v[9]));
 }
+std::wstring backupPath(HWND w,bool save,bool single=false){wchar_t path[32768]{};OPENFILENAMEW of{};of.lStructSize=sizeof(of);of.hwndOwner=GetAncestor(w,GA_ROOTOWNER);of.lpstrFilter=single?L"Perfil APEX\0*.ajf\0\0":L"Respaldo integral APEX\0*.ajb\0\0";of.lpstrFile=path;of.nMaxFile=32768;of.lpstrDefExt=single?L"ajf":L"ajb";of.Flags=OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR|(save?OFN_OVERWRITEPROMPT:OFN_FILEMUSTEXIST);return (save?GetSaveFileNameW(&of):GetOpenFileNameW(&of))?path:L"";}
+struct TargetState{unsigned from,to;};
+INT_PTR CALLBACK targetDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){auto* s=reinterpret_cast<TargetState*>(GetWindowLongPtrW(w,DWLP_USER));if(msg==WM_INITDIALOG){s=reinterpret_cast<TargetState*>(lp);SetWindowLongPtrW(w,DWLP_USER,lp);for(unsigned i=0;i<8;++i)if(i!=s->from)option(w,IDC_PROFILE_TARGET,L"Perfil "+std::to_wstring(i+1),i);select(w,IDC_PROFILE_TARGET,0);return TRUE;}if(msg==WM_CLOSE||(msg==WM_COMMAND&&LOWORD(wp)==IDCANCEL)){EndDialog(w,IDCANCEL);return TRUE;}if(s&&msg==WM_COMMAND&&LOWORD(wp)==IDOK){s->to=optionValue(w,IDC_PROFILE_TARGET);EndDialog(w,IDOK);return TRUE;}return FALSE;}
 INT_PTR CALLBACK generalDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     auto* s=reinterpret_cast<State*>(GetWindowLongPtrW(w,DWLP_USER));
     if(msg==WM_INITDIALOG){
@@ -369,6 +374,19 @@ INT_PTR CALLBACK generalDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     }
     if(msg!=WM_COMMAND)return FALSE;
     const int id=LOWORD(wp);if(id==IDCANCEL){return TRUE;}
+    if(id==IDC_GEN_POWER&&HIWORD(wp)==BN_CLICKED){if(!s->loaded)return TRUE;try{const unsigned value=IsDlgButtonChecked(w,IDC_GEN_POWER)==BST_CHECKED;if(uiMessage(GetAncestor(w,GA_ROOTOWNER),L"El código oficial del APEX escribe D3 bit 4. Su efecto físico no está confirmado. ¿Aplicar solo este ajuste experimental?",L"Ahorro de energía",MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)!=IDYES){checkValue(w,IDC_GEN_POWER,settingValue(s->block,Setting::PowerSave));return TRUE;}WaitCursor cursor;OperationLock lock;Hid h(s->mode);Protocol p(h);p.applySetting(s->block,Setting::PowerSave,value);s->block=p.readBlock();generalPopulate(w,*s);set(w,IDC_RESULT,L"Bit de ahorro verificado; efecto físico pendiente.");}catch(const std::exception& e){generalEnabled(w,*s,false);set(w,IDC_RESULT,L"ERROR: "+widen(e.what())+L". Pulsa Actualizar.");}return TRUE;}
+    if(id==IDC_PROFILE_EXPORT_ONE||id==IDC_PROFILE_IMPORT_ONE){if(!s->loaded)return TRUE;try{if(s->mode==Mode::Bluetooth)throw std::runtime_error("Usa USB o 2.4 GHz.");const bool save=id==IDC_PROFILE_EXPORT_ONE;auto path=backupPath(w,save,true);if(path.empty())return TRUE;ProfileData data;if(!save){std::ifstream f(std::filesystem::path(path),std::ios::binary);std::vector<std::uint8_t> bytes(4+3*64);f.read(reinterpret_cast<char*>(bytes.data()),bytes.size());if(!f||f.peek()!=std::char_traits<char>::eof())throw std::runtime_error("Longitud AJF inválida.");data=deserializeSingleProfile(bytes);if(uiMessage(GetAncestor(w,GA_ROOTOWNER),L"Importar parámetros, DPI y botones al perfil activo. Las referencias de macro se conservan, pero no se reemplazan los slots compartidos. Puede quedar parcialmente aplicado si hay un error. ¿Continuar?",L"Importar perfil",MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)!=IDYES)return TRUE;}generalEnabled(w,*s,false);WaitCursor cursor;OperationLock lock;Hid h(s->mode);Protocol p(h);const auto target=s->block[8];if(p.readBlock()[8]!=target)throw std::runtime_error("Perfil cambiado; actualiza.");if(save){auto bytes=serializeSingleProfile(readProfile(p,target));std::ofstream f(std::filesystem::path(path),std::ios::binary|std::ios::trunc);f.write(reinterpret_cast<const char*>(bytes.data()),bytes.size());if(!f)throw std::runtime_error("No se guardó el perfil.");}else restoreSingleProfile(p,s->mode,data,target);s->block=p.readBlock();generalPopulate(w,*s);set(w,IDC_RESULT,save?L"Perfil AJF guardado; slots de macro no incluidos.":L"Perfil importado con relecturas.");PostMessageW(GetAncestor(w,GA_ROOT),PageChanged,0,0);}catch(const std::exception& e){generalEnabled(w,*s,false);set(w,IDC_RESULT,L"ERROR: "+widen(e.what())+L". Pulsa Actualizar.");}return TRUE;}
+    if(id==IDC_PROFILE_BACKUP||id==IDC_PROFILE_RESTORE||id==IDC_PROFILE_COPY){if(!s->loaded)return TRUE;try{
+        if(s->mode==Mode::Bluetooth)throw std::runtime_error("Usa USB o 2.4 GHz: macros BLE no validadas.");
+        auto owner=GetAncestor(w,GA_ROOTOWNER);TargetState target{s->block[8],0};std::wstring path;ProfileBackup backup;
+        if(id==IDC_PROFILE_COPY){if(DialogBoxParamW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(IDD_PROFILE_TARGET),owner,targetDialog,reinterpret_cast<LPARAM>(&target))!=IDOK)return TRUE;}
+        else {path=backupPath(w,id==IDC_PROFILE_BACKUP);if(path.empty())return TRUE;if(id==IDC_PROFILE_RESTORE){std::ifstream f(std::filesystem::path(path),std::ios::binary);std::vector<std::uint8_t> data(5+8*3*64+MacroSlots*256);f.read(reinterpret_cast<char*>(data.data()),data.size());if(!f||f.peek()!=std::char_traits<char>::eof())throw std::runtime_error("Longitud AJB inválida.");backup=deserializeProfileBackup(data);}}
+        if(uiMessage(owner,id==IDC_PROFILE_BACKUP?L"Se seleccionarán temporalmente los ocho perfiles y se leerán 20 slots. Guarda los cambios pendientes antes de continuar.":id==IDC_PROFILE_COPY?L"Se copiarán parámetros, DPI y botones al destino. Los slots de macro son compartidos. No es una transacción atómica.":L"Se reemplazarán parámetros editables, DPI, botones y macros de los ocho perfiles. Los slots vacíos pueden borrarse. No es una transacción atómica; si falla, conserva el respaldo y revisa el estado. ¿Continuar?",L"Operación de perfiles",MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)!=IDYES)return TRUE;
+        generalEnabled(w,*s,false);WaitCursor cursor;OperationLock lock;Hid h(s->mode);Protocol p(h);if(p.readBlock()[8]!=target.from)throw std::runtime_error("El perfil activo cambió; actualiza.");
+        if(id==IDC_PROFILE_BACKUP){auto data=serializeProfileBackup(readProfileBackup(p));std::ofstream f(std::filesystem::path(path),std::ios::binary|std::ios::trunc);f.write(reinterpret_cast<const char*>(data.data()),data.size());if(!f)throw std::runtime_error("No se guardó el respaldo.");}
+        else if(id==IDC_PROFILE_COPY)copyProfile(p,s->mode,target.from,target.to);else restoreProfileBackup(p,s->mode,backup);
+        s->block=p.readBlock();generalPopulate(w,*s);set(w,IDC_RESULT,id==IDC_PROFILE_BACKUP?L"Respaldo AJB guardado.":L"Operación completada con relecturas.");PostMessageW(GetAncestor(w,GA_ROOT),PageChanged,0,0);
+        }catch(const std::exception& e){generalEnabled(w,*s,false);set(w,IDC_RESULT,L"ERROR: "+widen(e.what())+L". Pulsa Actualizar; no hay reversión automática de escrituras.");}return TRUE;}
     if(id==IDC_GEN_EXPORT||id==IDC_GEN_IMPORT){if(!s->loaded)return TRUE;try{auto path=parameterPath(w,id==IDC_GEN_EXPORT);if(path.empty())return TRUE;if(id==IDC_GEN_EXPORT){auto v=generalValues(w,*s);buildGeneralWrite(s->block,v);std::ofstream f(std::filesystem::path(path),std::ios::trunc);f<<"AJAPEX-PARAMETERS-1\n";for(auto n:v)f<<n<<'\n';if(!f)throw std::runtime_error("No se pudo exportar.");set(w,IDC_RESULT,L"Parámetros exportados. No incluye DPI, botones ni macros.");}else{std::ifstream f{std::filesystem::path(path)};std::string header;std::getline(f,header);if(header!="AJAPEX-PARAMETERS-1")throw std::runtime_error("Archivo de parámetros inválido.");GeneralValues v{};for(auto& n:v)if(!(f>>n))throw std::runtime_error("Archivo incompleto.");std::string extra;if(f>>extra)throw std::runtime_error("Datos adicionales inesperados.");v[1]=settingValue(s->block,Setting::Profile);stageParameters(w,*s,v);set(w,IDC_RESULT,L"Importado al editor. Revisa y pulsa Aplicar cambios para guardar en el perfil actual.");}}catch(const std::exception& e){set(w,IDC_RESULT,L"ERROR: "+widen(e.what()));}return TRUE;}
     if(id==IDC_RESET_PARAMETERS){
         if(!s->loaded)return TRUE;

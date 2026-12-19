@@ -84,6 +84,7 @@ unsigned settingValue(const Block& b,Setting setting){
     switch(setting){
     case Setting::Debounce:return b[10];case Setting::Profile:return b[8];
     case Setting::DoubleClick:return b[14];case Setting::ButtonToWheel:return b[16];
+    case Setting::PowerSave:return (b[12]&16)!=0;
     case Setting::Scroll:return b[15];case Setting::Ripple:return (b[12]&4)!=0;
     case Setting::Lod:return b[0x34];case Setting::Straight:return b[0x35];
     case Setting::SleepBluetooth:return readLe16(b,0x28);case Setting::SleepReceiver:return readLe16(b,0x2C);
@@ -98,6 +99,7 @@ Block buildSettingWrite(const Block& current,Setting setting,unsigned value){
         if(value<1||value>255)throw std::runtime_error("Parámetro: 1-255.");
         b[setting==Setting::DoubleClick?14:16]=static_cast<std::uint8_t>(value);break;
     case Setting::Scroll:if(value<1||value>255)throw std::runtime_error("Scroll: 1-255 ms.");b[15]=static_cast<std::uint8_t>(value);break;
+    case Setting::PowerSave:if(value>1)throw std::runtime_error("Ahorro: 0 o 1.");b[12]=static_cast<std::uint8_t>((b[12]&~16u)|(value?16u:0u));break;
     case Setting::Ripple:if(value>1)throw std::runtime_error("Ripple: 0 o 1.");b[12]=static_cast<std::uint8_t>((b[12]&~4u)|(value?4u:0u));break;
     case Setting::Lod:if(value>2)throw std::runtime_error("LOD: 0, 1 o 2.");b[0x34]=static_cast<std::uint8_t>(value);break;
     case Setting::Straight:if(value>1)throw std::runtime_error("Straight: 0 o 1.");b[0x35]=static_cast<std::uint8_t>(value);break;
@@ -360,8 +362,8 @@ MacroBytes Protocol::readMacro(unsigned slot){
     }
     return raw;
 }
-bool Protocol::applyMacro(unsigned slot,const MacroBytes& snapshot,const MacroBytes& draft,MacroBytes* verified){
-    const auto packets=macroWritePackets(slot,draft);
+bool Protocol::applyMacro(unsigned slot,const MacroBytes& snapshot,const MacroBytes& draft,MacroBytes* verified,bool allowEmpty){
+    const auto packets=macroWritePackets(slot,draft,allowEmpty);
     const auto expected=decodeMacro(draft);decodeMacro(snapshot);
     const auto before=readMacro(slot);if(before!=snapshot||readMacro(slot)!=before)throw std::runtime_error("Macro cambió o lectura inconsistente; vuelve a leer.");
     if(decodeMacro(before)==expected){if(verified)*verified=before;return false;}

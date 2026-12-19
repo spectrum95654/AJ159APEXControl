@@ -1,6 +1,7 @@
 #include "Protocol.h"
 #include "TftImage.h"
 #include "Macro.h"
+#include "ProfileBackup.h"
 #include "Decode.h"
 #include "DeviceManager.h"
 #include <iostream>
@@ -20,6 +21,10 @@ struct Mock:Transport{
     void read(const Block& b){ready(false);ready(true);replies.push_back(pack(b));}
 };
 int main(){try{
+    {MacroDraft d{1,{{0xF9,false,100,-128,127},{0xF9,false,65535,127,-1},{4,true,10},{4,false,0}}};auto raw=encodeMacro(d);require(raw[2]==0xF9&&raw[3]==0&&raw[4]==128&&raw[5]==127&&raw[6]==100&&raw[7]==0,"F9 extended wire format");require(decodeMacro(raw)==d,"F9 signed round trip");auto compact=raw;compact[3]=20;rejects([&]{decodeMacro(compact);});d.events[0].dx=128;rejects([&]{encodeMacro(d);});auto empty=macroWritePackets(0,MacroBytes{},true);require(empty.size()==1&&empty[0][0]==0x16&&empty[0][3]==0&&empty[0][4]==1,"explicit empty slot official header");}
+    {TftRgb f{};f[3*(3*128+2)]=255;f[3*(4*128+2)+1]=255;auto part=buildTftFramePackets(f,2,1,0,{2,3,4,5});require(part.prepare[4]==8&&part.prepare[8]==2&&part.prepare[9]==3&&part.prepare[10]==4&&part.prepare[11]==5,"TFT exclusive rectangle and length");require(part.data.size()==1&&part.data[0][6]==8&&part.data[0][8]==0xF8&&part.data[0][10]==0x07&&part.data[0][11]==0xE0,"TFT partial column order");rejects([&]{buildTftFramePackets(f,0,1,0,{4,4,4,5});});rejects([&]{buildTftFramePackets(f,0,2,50,{0,0,64,64});});Mock m;m.replies.push_back(pack(Block{0xA5,1}));uploadTft(m,{f},2,0,nullptr,nullptr,{2,3,4,5});require(m.sent.size()==2&&m.sent[0]==pack(part.prepare)&&m.sent[1]==pack(part.data[0]),"TFT partial actual simulated send");auto gif=encodeTftGif({f,f},50);require(gif[0]=='G'&&gif[5]=='a'&&gif.back()==0x3B,"GIF89a export");rejects([&]{encodeTftGif({},50);});}
+    {Block b{0xD3};b[12]=0xA4;auto c=buildSettingWrite(b,Setting::PowerSave,1);require(c[12]==0xB4&&b[12]==0xA4,"PowerSave preserves other bits");rejects([&]{buildSettingWrite(b,Setting::PowerSave,2);});}
+    {ProfileBackup b;b.active=3;for(unsigned i=0;i<8;++i){auto& p=b.profiles[i];p.general[0]=0xD3;p.general[8]=static_cast<uint8_t>(i);p.general[9]=1;p.dpi[0]=0xD4;p.dpi[1]=static_cast<uint8_t>(i);p.dpi[3]=6;p.dpi[8]=p.dpi[24]=50;for(auto slot:ApexButtonSlots){auto a=defaultButtonAction(slot);std::copy(a.begin(),a.end(),p.buttons.begin()+4*slot);}}b.macros[0]=encodeMacro({1,{{4,true,100},{4,false,10}}});auto one=serializeSingleProfile(b.profiles[3]);require(deserializeSingleProfile(one).general==b.profiles[3].general,"AJF round trip");auto bytes=serializeProfileBackup(b);auto out=deserializeProfileBackup(bytes);require(out.active==3&&out.profiles[7].dpi==b.profiles[7].dpi&&out.macros[0]==b.macros[0],"AJB backup round trip");auto truncated=bytes;truncated.pop_back();rejects([&]{deserializeProfileBackup(truncated);});auto bad=bytes;bad[4]=8;rejects([&]{deserializeProfileBackup(bad);});b.profiles[0].buttons.fill(0);rejects([&]{serializeProfileBackup(b);});}
     Devices devices;unsigned calls=0;
     chooseDevice(devices,[&](Mode){++calls;return true;});
     require(!devices.active&&calls==0,"no interface means no probe");
