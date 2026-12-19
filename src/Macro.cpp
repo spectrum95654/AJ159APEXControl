@@ -49,5 +49,5 @@ std::vector<Block> macroWritePackets(unsigned slot,const MacroBytes& raw,bool al
         std::copy_n(raw.begin()+56*i,(std::min)(56u,used-56*i),b.begin()+8);result.push_back(b);}
     return result;
 }
-Block countdownPacket(unsigned seconds){if(seconds<1||seconds>99)throw std::runtime_error("Cuenta regresiva: 1–99 segundos.");Block b{};b[0]=0x55;b[8]=static_cast<std::uint8_t>(seconds);check(b);return b;}
+Block countdownPacket(unsigned seconds){if(seconds<1||seconds>90)throw std::runtime_error("Cuenta regresiva: 1–90 segundos.");Block b{};b[0]=0x55;b[8]=static_cast<std::uint8_t>(seconds);check(b);return b;}
 }

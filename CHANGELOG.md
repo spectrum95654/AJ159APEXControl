@@ -1,4 +1,10 @@
-## v0.2.3
+## v0.2.5 — interfaz reorganizada
+
+- Cinco pestañas, encabezado `Ajazz AJ159APEX`, sin barra inferior. Restauración global en icono superior izquierdo de Botones; diagnóstico interno y CLI conservados.
+- Cuenta regresiva de 1–90 s en Botones → TFT, con slider y envío explícito. Se elimina el grupo de reloj e información TFT; sincronización automática mediante la tarea existente.
+- Alineación DPI, agrupación de parámetros y menús de acciones GDIEngine en perfiles, macros y TFT.
+- Asignaciones de macro por Bluetooth y programación BLE experimental, con doble lectura/verificación. No se añade configuración de carga de otros modelos.
+- Núcleo y CTest Linux 2/2; compilación y validación visual Windows/hardware pendientes. Enlace estático GDIEngine main conservado.
 
 ## v0.2.4 — ampliación experimental de funciones
 
@@ -8,6 +14,8 @@
 - Carpetas locales para macros y diseños; bit experimental de ahorro D3.
 - Pruebas de formato, límites, simulación de transporte y regresión. CTest Linux 2/2; Windows y hardware no verificados.
 - Dependencia GDIEngine main estática sin cambios.
+
+## v0.2.3
 
 - Compacta los seis apartados; elimina los cuadros de resultados y centraliza el estado.
 - Corrige la consulta del estado real de transferencia TFT, elimina mensajes antiguos al cambiar de página y mantiene bloqueo durante transferencias.

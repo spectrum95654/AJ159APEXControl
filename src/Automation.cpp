@@ -53,6 +53,12 @@ static void registerClockTask(const std::wstring& p,const std::wstring& userSid,
     Bstr acl(L"D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;"+s.user+L")"); VARIANT security{};security.vt=VT_BSTR;security.bstrVal=acl.v;
     const auto hr=s.folder->RegisterTask(name.v,text.v,TASK_CREATE_OR_UPDATE,account,empty,TASK_LOGON_INTERACTIVE_TOKEN,installer?security:empty,task.GetAddressOf()); check(hr,"Registrar tarea"); if(hr!=S_OK||!task) throw std::runtime_error("Tarea registrada con advertencia; revisa el Programador de tareas.");
 }
+void ensureClockTask(){const auto owner=sid();const auto path=exePath();bool good=false;{
+    Scheduler s(owner);Bstr name(s.name);ComPtr<IRegisteredTask> task;
+    if(SUCCEEDED(s.folder->GetTask(name.v,task.GetAddressOf()))&&task){VARIANT_BOOL enabled=VARIANT_FALSE;ComPtr<ITaskDefinition> def;ComPtr<IActionCollection> actions;ComPtr<IAction> action;ComPtr<IExecAction> exec;
+        if(SUCCEEDED(task->get_Enabled(&enabled))&&enabled==VARIANT_TRUE&&SUCCEEDED(task->get_Definition(def.GetAddressOf()))&&SUCCEEDED(def->get_Actions(actions.GetAddressOf()))&&SUCCEEDED(actions->get_Item(1,action.GetAddressOf()))&&SUCCEEDED(action.As(&exec))){BSTR value=nullptr;if(SUCCEEDED(exec->get_Path(&value))&&value){BSTR args=nullptr;const auto attr=GetFileAttributesW(value);if(SUCCEEDED(exec->get_Arguments(&args))&&args){good=attr!=INVALID_FILE_ATTRIBUTES&&!(attr&FILE_ATTRIBUTE_DIRECTORY)&&std::wstring(args)==L"--auto-clock";SysFreeString(args);}SysFreeString(value);}}
+    }}if(!good)registerClockTask(path,owner,false);
+}
 void enableClockTaskFor(const std::wstring& p){registerClockTask(p,sid(),false);}
 void enableClockTaskForUser(const std::wstring& p,const std::wstring& userSid){registerClockTask(p,userSid,true);}
 void disableClockTask(){disableClockTaskForUser(sid());}

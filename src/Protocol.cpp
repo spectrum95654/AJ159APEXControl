@@ -18,6 +18,19 @@ BtReport packBluetooth(const Report& p) {
     else { b[1]=0x55; std::copy(p.begin()+1,p.end(),b.begin()+2); }
     return b;
 }
+std::optional<Report> unpackBluetoothReply(const BtReport& b,std::uint8_t expected){
+    if(b[0]!=6)return std::nullopt;
+    Report p{};
+    if(expected==0x77){
+        if(b[1]==0x88)throw std::runtime_error("Mouse Bluetooth suspendido.");
+        if(b[1]!=0x77||std::all_of(b.begin()+2,b.end(),[](auto v){return v==0;}))return std::nullopt;
+        std::copy_n(b.begin()+1,64,p.begin()+1);return p;
+    }
+    // D0 and 96 return raw 64-byte bodies, not an echoed command byte.
+    // 96 has no slot/page discriminator; verified twice and decoded before any write.
+    if(b[1]!=0x55||(expected!=0xD0&&expected!=0x96&&b[2]!=expected))return std::nullopt;
+    std::copy_n(b.begin()+2,64,p.begin()+1);return p;
+}
 Block probeRequest(Probe probe,unsigned profile) {
     if(probe!=Probe::Dpi && probe!=Probe::Buttons && probe!=Probe::Profile)
         throw std::runtime_error("Consulta no autorizada.");
@@ -353,7 +366,6 @@ void Protocol::setCountdown(unsigned seconds){
     const auto cmd=countdownPacket(seconds);readBlock();writeBlock(cmd);
 }
 MacroBytes Protocol::readMacro(unsigned slot){
-    if(io.mode()==Mode::Bluetooth)throw std::runtime_error("Respuesta macro sin cabecera: BLE pendiente.");
     MacroBytes raw{};
     for(unsigned page=0;page<4;++page){
         const auto req=macroReadPacket(slot,page);const auto reply=query(req);

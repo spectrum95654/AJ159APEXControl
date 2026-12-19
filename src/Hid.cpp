@@ -91,10 +91,8 @@ void Hid::send(const Report& p){
     auto copy=p; if(!HidD_SetFeature(h_,copy.data(),static_cast<ULONG>(copy.size()))) fail("HidD_SetFeature");
 }
 Report Hid::receive(){Report p{};
-    if(mode_==Mode::Bluetooth){const auto start=GetTickCount64();for(unsigned i=0;i<16;++i){const auto elapsed=GetTickCount64()-start;if(elapsed>=1800)break;BtReport b{};transfer(b,false,static_cast<DWORD>(1800-elapsed));if(b[0]!=6)continue;
-        if(expected_==0x77&&b[1]==0x88)throw std::runtime_error("Mouse Bluetooth suspendido.");
-        if(expected_==0x77&&b[1]==0x77){if(std::all_of(b.begin()+2,b.end(),[](auto v){return v==0;}))continue;std::copy_n(b.begin()+1,64,p.begin()+1);return p;}
-        if(expected_!=0x77&&b[1]==0x55&&(expected_==0xD0||b[2]==expected_)){std::copy_n(b.begin()+2,64,p.begin()+1);return p;}}
+    if(mode_==Mode::Bluetooth){const auto start=GetTickCount64();for(unsigned i=0;i<16;++i){const auto elapsed=GetTickCount64()-start;if(elapsed>=1800)break;BtReport b{};transfer(b,false,static_cast<DWORD>(1800-elapsed));if(auto response=unpackBluetoothReply(b,expected_))return *response;}
+
         throw std::runtime_error("Sin respuesta Bluetooth compatible.");}
     if(!HidD_GetFeature(h_,p.data(),static_cast<ULONG>(p.size()))) fail("HidD_GetFeature"); return p;
 }

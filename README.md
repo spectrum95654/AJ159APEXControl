@@ -2,7 +2,7 @@
 
 **Configurador independiente para el mouse AJAZZ AJ159 APEX.**
 
-Windows 10/11 x64 · C++17 y Win32 nativo · Español · **v0.2.4 (ampliación funcional experimental)**
+Windows 10/11 x64 · C++17 y Win32 nativo · Español · **v0.2.5 (reorganización de interfaz)**
 
 Desarrollado por **Abel Elias Ledo Amachi (By Abel Ledo)** — **Spectrum Engineer Technologies**.
 
@@ -25,7 +25,19 @@ La tabla describe el alcance del código, no una certificación de todas las ope
 
 El reloj de la base TFT es independiente del transporte del mouse.
 
-## Novedades de la v0.2.4
+## Novedades de la v0.2.5
+
+- Cinco apartados: Botones, DPI, Parámetros, Macros y TFT. Encabezado `Ajazz AJ159APEX`, sin barra inferior. Información de versión en Acerca de.
+- Restauración global mediante icono rojo superior izquierdo de Botones, con confirmación. Diagnóstico disponible por CLI, no en una pestaña.
+- Cuenta regresiva de 1 a 90 s en Botones → TFT, slider GDIEngine y aplicación explícita. No se escribe al arrastrar; la duración inicial del editor no es una lectura del dispositivo.
+- Matriz DPI alineada; parámetros agrupados; archivos, respaldo y operaciones de macros/TFT en menús de acciones; reloj automático sin controles en TFT.
+- Macros: asignación disponible por BLE; programación por BLE experimental, con doble lectura y verificación. El transporte se infiere del protocolo BLE existente; requiere ensayo físico. La grabación automática de desplazamientos X/Y queda descartada.
+- Configuración durante la carga mediante el transporte disponible; no se incorpora un ajuste `chargingSwitch` de otros modelos. Sin suspensión profunda, colores de batería ni lectura de imágenes TFT.
+- GDIEngine desde `main` enlazado estáticamente; feedback temporal mediante el motor, sin barra fija ni proceso residente.
+
+Validación y límites: [auditoría v0.2.5](docs/AUDITORIA_V0.2.5.md).
+
+## Novedades de la v0.2.4 (histórico)
 
 - Macros: grabación local de teclado y cinco botones, retardo real o fijo, supresión de repetición automática, límite de espacio y liberaciones al finalizar. No se instala un hook global ni se graba fuera del área dedicada. Edición manual de F9 X/Y con signo; escritura y borrado físico experimental con confirmación y doble lectura. Los eventos F9 compactos ambiguos se rechazan.
 - Biblioteca local: los diálogos `.ajm` y `.ajt` ofrecen carpetas `Macros` y `TFT` bajo `%LOCALAPPDATA%\GDIEngineApps\AJ159APEXControl`. Se conservan formatos y se permite elegir otra ruta.
@@ -36,7 +48,7 @@ El reloj de la base TFT es independiente del transporte del mouse.
 
 El ZIP de fuentes no contiene binarios Windows compilados. El núcleo C++ y las dos suites CTest pasan en Linux; MSVC, la interfaz y todas las operaciones nuevas sobre el hardware requieren comprobación. Véase [auditoría de v0.2.4](docs/AUDITORIA_V0.2.4.md).
 
-## Novedades de la v0.2.3
+## Novedades de la v0.2.3 (histórico)
 
 - Edición compacta de los seis apartados, una sola línea de estado y sin cuadros de resultados interactivos.
 - Lectura automática de macros al seleccionar slot; la relectura verificada se reutiliza como nueva referencia. Actualizar recarga el editor actual.
@@ -191,14 +203,13 @@ Solicita una confirmación explícita, ya que elimina los ajustes personalizados
 | Evento | Portable | Instalable |
 |---|---|---|
 | Abrir la interfaz | Sí, un intento | Sí, un intento |
-| Sincronizar ahora | Sí | Sí |
-| Inicio de sesión, desbloqueo y reanudación | Si se activa la tarea | Sí, para la cuenta registrada por el instalador |
+| Inicio de sesión, desbloqueo y reanudación (suspensión/hibernación) | Registro automático al abrir la GUI | Sí, para la cuenta registrada por el instalador |
 
 La tarea ejecuta directamente `AJ159APEXControl.exe --auto-clock` sin CMD ni PowerShell. Utiliza los disparadores de inicio de sesión, desbloqueo y eventos de reanudación, con un retraso de 10 segundos y hasta 12 intentos separados por 5 segundos si falla el envío (límite de tarea: 2 minutos). En un arranque en frío se ejecuta **después de iniciar sesión**, no antes.
 
 La base debe estar conectada, aunque el mouse puede estar apagado. El envío usa la hora local de Windows; no hay lectura de confirmación del reloj. Al cerrar la interfaz finaliza su proceso. La tarea invoca el mismo ejecutable temporalmente y termina al finalizar. No se añade un servicio ni un proceso residente.
 
-Para activar o eliminar manualmente la tarea, usa los botones de reloj automático. Antes de mover o borrar un portable con tarea activa, desactívala. Si existe otra tarea de AJAZZ, desactívala para evitar duplicaciones; la aplicación no elimina tareas ajenas.
+La GUI registra la tarea si no existe una tarea propia válida y habilitada. Antes de mover o borrar un portable con tarea activa, usa `--disable-clock-task` desde la CLI. Al volver a abrir la GUI se registra automáticamente si hace falta. Si existe otra tarea de AJAZZ, desactívala para evitar duplicaciones; la aplicación no elimina tareas ajenas.
 
 ## Consola y diagnóstico
 

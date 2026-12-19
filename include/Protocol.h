@@ -27,6 +27,7 @@ std::uint32_t decodeIdentity(const Block& b);
 unsigned decodeFirmware(const Block& b,Mode mode);
 using BtReport = std::array<std::uint8_t,66>;
 BtReport packBluetooth(const Report& p);
+std::optional<Report> unpackBluetoothReply(const BtReport& b,std::uint8_t expected);
 struct Transport {
     virtual ~Transport() = default;
     virtual Mode mode() const noexcept { return Mode::Receiver; }

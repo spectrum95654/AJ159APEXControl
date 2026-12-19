@@ -1,6 +1,7 @@
 #include "EditorPage.h"
 #include "Resource.h"
 #include "GDIAction.hpp"
+#include "GDIPopup.hpp"
 #include "UiDialog.h"
 #include "GDIControls.hpp"
 #include "GDIDropdown.hpp"
@@ -29,7 +30,10 @@ ActionPresentation presentation(int id){
     if(id==IDC_APPLY){a.glyph=Action::Apply;a.role=ActionRole::Primary;}
     if(id==IDC_READ){a.glyph=Action::Refresh;}
     if(id==IDC_RESET_BUTTON||id==IDC_RESET_DPI||id==IDC_RESET_PARAMETERS){a.glyph=Action::Restore;}
-    if(id==IDC_TFT_CLEAR_DEVICE){a.glyph=Action::Delete;a.role=ActionRole::Danger;}
+    if(id==IDC_FACTORY_RESET){a.glyph=Action::Restore;a.role=ActionRole::Danger;a.show_icon=true;a.show_text=false;a.icon_color=RGB(209,52,56);a.layout.icon_size=14;a.layout.padding=2;}
+    if(id==IDC_MENU_PROFILE||id==IDC_MENU_BACKUP||id==IDC_MENU_TFT_FILE||id==IDC_MENU_MACRO_FILE||id==IDC_MENU_MACRO_CLIP){a.show_icon=true;a.custom_glyph=Glyph::ArrowDown;a.layout.position=ActionIconPosition::Right;a.layout.icon_size=12;a.layout.gap=4;}
+    if(id==IDC_COUNTDOWN_APPLY){a.glyph=Action::Apply;a.role=ActionRole::Primary;}
+    if(id==IDC_MACRO_ERASE||id==IDC_TFT_CLEAR_DEVICE){a.glyph=Action::Delete;a.role=ActionRole::Danger;}
     return a;
 }
 void replaceControl(HWND page,HWND old,const wchar_t* cls){
@@ -57,6 +61,14 @@ void styleEditorPage(HWND page,bool embedded){
     std::vector<HWND> children;for(auto h=GetWindow(page,GW_CHILD);h;h=GetWindow(h,GW_HWNDNEXT))children.push_back(h);
     for(auto h:children){wchar_t cls[64]{};GetClassNameW(h,cls,64);replaceControl(page,h,cls);}
     if(embedded){ShowWindow(GetDlgItem(page,IDCANCEL),SW_HIDE);EnableWindow(GetDlgItem(page,IDCANCEL),FALSE);}
+}
+void editorActionMenu(HWND page,int anchor,std::initializer_list<int> ids){
+    std::vector<std::wstring> labels;std::vector<gdi_engine::PopupItem> items;
+    labels.reserve(ids.size());items.reserve(ids.size());
+    for(auto id:ids){auto h=GetDlgItem(page,id);if(!h)continue;wchar_t label[128]{};GetWindowTextW(h,label,128);labels.emplace_back(label);items.push_back({static_cast<unsigned>(id),labels.back().c_str(),IsWindowEnabled(h)!=FALSE});}
+    if(items.empty())return;
+    const auto id=gdi_engine::popup_menu(GetDlgItem(page,anchor),items.data(),static_cast<int>(items.size()));
+    if(id&&IsWindow(page)&&IsWindowVisible(page)&&IsWindowEnabled(GetDlgItem(page,id)))PostMessageW(page,WM_COMMAND,MAKEWPARAM(id,BN_CLICKED),0);
 }
 void destroyEditorPage(EditorPage& page){if(page.window&&IsWindow(page.window))DestroyWindow(page.window);page.window=nullptr;page.state.reset();}
 }

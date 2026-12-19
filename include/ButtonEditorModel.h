@@ -16,7 +16,7 @@ inline unsigned buttonActionCategory(const ButtonAction& a) noexcept {
 inline bool buttonActionAvailable(Mode mode,unsigned row,const ButtonAction& a) noexcept {
     if(row>=ApexButtonSlots.size()||!validButtonAction(a))return false;
     if(row>=5&&a[0]==9&&a[1]==2)return false;
-    if(mode==Mode::Bluetooth&&(a[0]==9||a[0]==0x0A))return false;
+    if(mode==Mode::Bluetooth&&a[0]==0x0A)return false;
     return true;
 }
 inline ButtonAction keyboardDraft(unsigned modifiers,const std::array<unsigned,3>& keys){
