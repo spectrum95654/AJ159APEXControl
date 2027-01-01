@@ -1,3 +1,4 @@
+#include "GDIWindow.hpp"
 #include "GDIWidgets.hpp"
 #include "EditorPage.h"
 #include "Resource.h"
@@ -132,11 +133,35 @@ void layoutEditorPage(HWND page,int availableHeight){
         p(IDC_GROUP_PROFILES,12,302+6*g,200,20);p(IDC_PROFILE_COPY,12,326+6*g,190);p(IDC_MENU_PROFILE,214,326+6*g,190);p(IDC_MENU_BACKUP,416,326+6*g,192);
     }
 }
+// Sustituye la barra de título de Windows por el encabezado de GDIEngine.
+struct PopupHeader{gdi_engine::WindowHeader header;wchar_t title[96]{};};
+LRESULT CALLBACK popupHeaderProc(HWND h,UINT m,WPARAM wp,LPARAM lp,UINT_PTR id,DWORD_PTR data){
+    if(m==WM_NCDESTROY){RemoveWindowSubclass(h,popupHeaderProc,id);const auto result=DefSubclassProc(h,m,wp,lp);delete reinterpret_cast<PopupHeader*>(data);return result;}
+    return DefSubclassProc(h,m,wp,lp);
+}
+void attachHeader(HWND w){
+    using namespace gdi_engine;
+    const auto dpi=window_dpi(w);const int top=scale(header_height,dpi);
+    auto* p=new PopupHeader;GetWindowTextW(w,p->title,96);
+    RECT client{};GetClientRect(w,&client);
+    std::vector<HWND> children;for(auto c=GetWindow(w,GW_CHILD);c;c=GetWindow(c,GW_HWNDNEXT))children.push_back(c);
+    for(auto c:children){RECT r{};GetWindowRect(c,&r);MapWindowPoints(nullptr,w,reinterpret_cast<POINT*>(&r),2);SetWindowPos(c,nullptr,r.left,r.top+top,0,0,SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE);}
+    const auto style=(GetWindowLongPtrW(w,GWL_STYLE)&~static_cast<LONG_PTR>(WS_CAPTION))|WS_BORDER;
+    const auto ex=GetWindowLongPtrW(w,GWL_EXSTYLE)&~static_cast<LONG_PTR>(WS_EX_DLGMODALFRAME);
+    SetWindowLongPtrW(w,GWL_STYLE,style);SetWindowLongPtrW(w,GWL_EXSTYLE,ex);
+    RECT outer{0,0,client.right,client.bottom+top};AdjustWindowRectEx(&outer,static_cast<DWORD>(style),FALSE,static_cast<DWORD>(ex));
+    SetWindowPos(w,nullptr,0,0,outer.right-outer.left,outer.bottom-outer.top,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE|SWP_FRAMECHANGED);
+    const auto bg=theme_for_window(w).background;const bool dark=GetRValue(bg)<128;
+    const HeaderButton close[]={{0,L"Cerrar",HeaderCommand::Close}};
+    if(!p->header.create(w,{p->title,L"",nullptr,dark,close,1})||!SetWindowSubclass(w,popupHeaderProc,0xA15A,reinterpret_cast<DWORD_PTR>(p))){delete p;return;}
+    p->header.place(client.right,dpi);
+}
 void styleEditorPage(HWND page,bool embedded){
     SetWindowSubclass(page,pageTheme,0xA159,0);
     if(!(GetWindowLongPtrW(page,GWL_STYLE)&WS_CHILD))if(auto owner=GetWindow(page,GW_OWNER))gdi_engine::set_window_palette(page,gdi_engine::theme_for_window(owner));
     std::vector<HWND> children;for(auto h=GetWindow(page,GW_CHILD);h;h=GetWindow(h,GW_HWNDNEXT))children.push_back(h);
     for(auto h:children){wchar_t cls[64]{};GetClassNameW(h,cls,64);const auto st=GetWindowLongPtrW(h,GWL_STYLE);if(lstrcmpiW(cls,L"Static")==0&&((st&SS_TYPEMASK)==SS_LEFT||(st&SS_TYPEMASK)==SS_CENTER||(st&SS_TYPEMASK)==SS_RIGHT))SetWindowLongPtrW(h,GWL_STYLE,st|SS_CENTERIMAGE);replaceControl(page,h,cls);}
+    if(!(GetWindowLongPtrW(page,GWL_STYLE)&WS_CHILD))attachHeader(page);
     if(embedded){layoutEditorPage(page);ShowWindow(GetDlgItem(page,IDCANCEL),SW_HIDE);EnableWindow(GetDlgItem(page,IDCANCEL),FALSE);}
 }
 void editorActionMenu(HWND page,int anchor,std::initializer_list<int> ids){

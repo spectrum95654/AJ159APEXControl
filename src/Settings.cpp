@@ -226,8 +226,10 @@ void buttonLayout(HWND w,const State& s){
     pos(IDC_FACTORY_RESET,0,0,26,24);pos(IDC_BUTTON_MOUSE,0,30,mouseW,mouseH);
     pos(IDC_BUTTON_SELECTED,panelX,90+extra/2,panelW,24);pos(IDC_BUTTON_MATRIX,panelX,116+extra/2,panelW,30);
     pos(IDC_BUTTON_DISABLE,actionsX,150+extra/2,96,24);pos(IDC_RESET_BUTTON,actionsX+102,150+extra/2,96,24);pos(IDC_APPLY,actionsX+204,150+extra/2,96,24);
-    constexpr int dots[][2]={{57,67},{119,67},{89,59},{10,96},{10,134},{89,30},{89,103}};
-    for(unsigned i=0;i<7;++i)pos(IDC_BUTTON_DOT_BASE+i,dots[i][0]*mouseW/165-10,30+dots[i][1]*mouseH/222-10,20,20);
+    // Posiciones en las coordenadas de referencia del dibujo (404 x 761).
+    constexpr int dots[][2]={{95,170},{310,170},{202,150},{-45,290},{-45,408},{202,55},{202,255}};
+    const int ox=(mouseW-mouseH*404/761)/2;
+    for(unsigned i=0;i<7;++i)pos(IDC_BUTTON_DOT_BASE+i,(std::max)(0,ox+dots[i][0]*mouseH/761-10),30+dots[i][1]*mouseH/761-10,20,20);
     constexpr int chip[]={62,66,86,66,52,66,80,52,58};for(unsigned i=0,left=0;i<9;left+=chip[i]+4,++i)pos(IDC_BUTTON_CATEGORY_BASE+i,static_cast<int>(left),258+extra,chip[i],24);
     pos(IDC_LABEL_ACTION,0,288+extra,76,24);pos(IDC_ACTION,82,288+extra,538,24);pos(IDC_LABEL_VALUE,0,288+extra,76,24);pos(IDC_VALUE,82,288+extra,538,24);
     if(keyboard){for(unsigned i=0;i<4;++i)pos(IDC_BUTTON_MOD_BASE+i,static_cast<int>(i)*75,288+extra,69,24);pos(IDC_BUTTON_KEY_LABEL,0,318+extra,76,24);pos(IDC_KEY_COMBO1,82,318+extra,175,24);pos(IDC_KEY_COMBO2,263,318+extra,175,24);pos(IDC_KEY_COMBO3,444,318+extra,176,24);pos(IDC_BUTTON_CAPTURE_LABEL,0,348+extra,76,24);pos(IDC_KEY_CAPTURE,82,348+extra,538,24);}
@@ -270,29 +272,37 @@ ButtonAction draftAction(HWND w,const State& s){
     if(s.category==6){auto num=[&](int field){const auto v=get(w,field);if(v.empty()||v.size()>3||v.find_first_not_of(L"0123456789")!=std::wstring::npos)throw std::runtime_error("Intervalo y repeticiones: 1–255.");const auto x=std::stoul(v);if(!x||x>255)throw std::runtime_error("Intervalo y repeticiones: 1–255.");return static_cast<std::uint8_t>(x);};ButtonAction a{0x0B,static_cast<std::uint8_t>(chosenKey(w,IDC_KEY_COMBO1)),num(IDC_RAPID_INTERVAL),num(IDC_RAPID_COUNT)};if(!validButtonAction(a))throw std::runtime_error("Tecla de repetición no válida.");return a;}
     const auto row=SendDlgItemMessageW(w,IDC_ACTION,CB_GETCURSEL,0,0);if(row<0)throw std::runtime_error("Selecciona una acción.");const auto j=SendDlgItemMessageW(w,IDC_ACTION,CB_GETITEMDATA,row,0);if(j<1||j>=presetCount+macroActionCount)throw std::runtime_error("Acción inválida.");return presetAction(static_cast<unsigned>(j));
 }
-// Mouse vectorial dibujado a 3x y reducido, para suavizar los bordes.
-// Coordenadas en % del control; coinciden con los puntos numerados.
+// AJ159 APEX visto desde arriba, dibujado a 3x y reducido para suavizar.
+// Coordenadas de referencia: 404 x 761.
 void drawMouse(const DRAWITEMSTRUCT& d,unsigned sel){
     const auto t=theme_for_window(d.hwndItem);const RECT r=d.rcItem;const int W=r.right-r.left,H=r.bottom-r.top,k=3;
     HDC dc=CreateCompatibleDC(d.hDC);HBITMAP bmp=CreateCompatibleBitmap(d.hDC,W*k,H*k);auto oldBmp=SelectObject(dc,bmp);
-    auto X=[&](int v){return W*k*v/100;};auto Y=[&](int v){return H*k*v/100;};
+    const int ox=(W-MulDiv(H,404,761))/2;
+    auto X=[&](int u){return k*ox+MulDiv(u,H*k,761);};auto Y=[&](int v){return MulDiv(v,H*k,761);};
     fill(dc,RECT{0,0,W*k,H*k},t.background);
-    const int pt[][2]={{54,2},{75,2},{87,9},{88,25},{89,40},{84,50},{86,65},{90,82},{80,98},{54,98},{28,98},{18,82},{22,65},{24,50},{19,40},{20,25},{21,9},{33,2},{54,2}};
-    POINT body[19];for(int i=0;i<19;++i)body[i]={X(pt[i][0]),Y(pt[i][1])};
-    auto path=[&]{BeginPath(dc);PolyBezier(dc,body,19);CloseFigure(dc);EndPath(dc);};
-    HBRUSH shell=CreateSolidBrush(t.surface),mark=CreateSolidBrush(t.selected),acc=CreateSolidBrush(t.accent);
+    const int pt[][2]={{202,3},{270,3},{345,8},{372,40},{392,80},{394,230},{386,330},{378,430},{402,480},{402,570},{402,690},{320,758},{202,758},
+        {84,758},{2,690},{2,570},{2,480},{26,430},{18,330},{10,230},{12,80},{32,40},{59,8},{134,3},{202,3}};
+    POINT body[25];for(int i=0;i<25;++i)body[i]={X(pt[i][0]),Y(pt[i][1])};
+    auto path=[&]{BeginPath(dc);PolyBezier(dc,body,25);CloseFigure(dc);EndPath(dc);};
+    HBRUSH shell=CreateSolidBrush(RGB(255,88,14)),black=CreateSolidBrush(RGB(26,26,28)),acc=CreateSolidBrush(t.accent);
+    HPEN seam=CreatePen(PS_SOLID,2*k,RGB(176,48,0)),none=CreatePen(PS_NULL,0,0);
     path();SelectObject(dc,shell);FillPath(dc);
-    if(sel<2){const int save=SaveDC(dc);path();SelectClipPath(dc,RGN_AND);RECT half{sel?X(54):0,0,sel?W*k:X(54),Y(44)};FillRect(dc,&half,mark);RestoreDC(dc,save);}
-    HPEN edge=CreatePen(PS_SOLID,2*k,t.muted),thin=CreatePen(PS_SOLID,k,t.border);
-    SelectObject(dc,edge);path();StrokePath(dc);
-    SelectObject(dc,thin);MoveToEx(dc,X(21),Y(44),nullptr);LineTo(dc,X(87),Y(44));MoveToEx(dc,X(54),Y(2),nullptr);LineTo(dc,X(54),Y(44));
-    auto pill=[&](int x1,int y1,int x2,int y2,bool on){SelectObject(dc,on?acc:shell);SelectObject(dc,edge);RoundRect(dc,X(x1),Y(y1),X(x2),Y(y2),X(x2-x1),X(x2-x1));};
-    pill(46,9,62,50,sel==2);
-    SelectObject(dc,edge);for(int y:{13,46}){const bool on=sel==(y<30?5u:6u);if(on){SelectObject(dc,acc);Ellipse(dc,X(49),Y(y-4),X(59),Y(y+4));}}
-    pill(15,38,23,50,sel==3);pill(15,54,23,66,sel==4);
+    if(sel<2){const int save=SaveDC(dc);path();SelectClipPath(dc,RGN_AND);RECT half{X(sel?232:0),0,X(sel?404:172),Y(334)};FillRect(dc,&half,acc);RestoreDC(dc,save);}
+    SelectObject(dc,seam);path();StrokePath(dc);
+    auto line=[&](int x1,int y1,int x2,int y2){MoveToEx(dc,X(x1),Y(y1),nullptr);LineTo(dc,X(x2),Y(y2));};
+    const POINT cut[]={{X(18),Y(324)},{X(60),Y(340)},{X(110),Y(340)},{X(202),Y(340)},{X(294),Y(340)},{X(344),Y(340)},{X(386),Y(324)}};
+    PolyBezier(dc,cut,7);
+    line(172,4,172,75);line(232,4,232,75);line(202,205,202,340);
+    SelectObject(dc,none);
+    auto pill=[&](int x1,int y1,int x2,int y2,int radius,HBRUSH b){SelectObject(dc,b);const int d2=MulDiv(radius*2,H*k,761);RoundRect(dc,X(x1),Y(y1),X(x2),Y(y2),d2,d2);};
+    pill(170,74,234,209,30,black);
+    pill(179,92,225,198,22,sel==2?acc:black);
+    for(int y:{55,255})if(sel==(y<150?5u:6u))pill(182,y-22,222,y+22,20,acc);
+    pill(178,336,226,347,4,black);
+    pill(0,250,24,333,12,sel==3?acc:black);pill(0,362,24,455,12,sel==4?acc:black);
     SetStretchBltMode(d.hDC,HALFTONE);SetBrushOrgEx(d.hDC,0,0,nullptr);StretchBlt(d.hDC,r.left,r.top,W,H,dc,0,0,W*k,H*k,SRCCOPY);
     SelectObject(dc,GetStockObject(BLACK_PEN));SelectObject(dc,GetStockObject(WHITE_BRUSH));SelectObject(dc,oldBmp);
-    DeleteObject(bmp);DeleteObject(shell);DeleteObject(mark);DeleteObject(acc);DeleteObject(edge);DeleteObject(thin);DeleteDC(dc);
+    DeleteObject(bmp);DeleteObject(shell);DeleteObject(black);DeleteObject(acc);DeleteObject(seam);DeleteObject(none);DeleteDC(dc);
 }
 INT_PTR CALLBACK buttonDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     auto* s=reinterpret_cast<State*>(GetWindowLongPtrW(w,DWLP_USER));
