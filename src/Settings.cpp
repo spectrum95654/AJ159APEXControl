@@ -211,7 +211,7 @@ std::wstring actionLabel(const ButtonAction& a){
 ButtonAction selectedAction(const State& s){ButtonAction a{};std::copy_n(s.block.begin()+4*ApexButtonSlots[s.selected],4,a.begin());return a;}
 void matrixPopulate(HWND w,State& s){set(w,IDC_BUTTON_MATRIX,actionLabel(selectedAction(s)));}
 void selectKey(HWND w,int id,unsigned k){const auto n=SendDlgItemMessageW(w,id,CB_GETCOUNT,0,0);for(LRESULT i=0;i<n;++i)if(SendDlgItemMessageW(w,id,CB_GETITEMDATA,i,0)==k){select(w,id,static_cast<unsigned>(i));return;}select(w,id,0);}
-void buttonPresentation(HWND w,int id,bool selected){ActionPresentation a{};a.show_icon=false;a.selected=selected;a.layout.radius=6;a.layout.padding=2;set_action_presentation(GetDlgItem(w,id),a);}
+void buttonPresentation(HWND w,int id,bool selected){ActionPresentation a{};a.show_icon=false;a.selected=selected;a.layout.radius=id>=IDC_BUTTON_DOT_BASE&&id<IDC_BUTTON_DOT_BASE+7?10:12;if(selected)a.role=ActionRole::Primary;a.layout.padding=2;set_action_presentation(GetDlgItem(w,id),a);}
 void visible(HWND w,int id,bool on){ShowWindow(GetDlgItem(w,id),on?SW_SHOW:SW_HIDE);}
 void buttonLayout(HWND w,const State& s){
     const auto dpi=window_dpi(w);auto px=[dpi](int n){return scale(n,dpi);};
@@ -219,12 +219,12 @@ void buttonLayout(HWND w,const State& s){
     const bool keyboard=s.category==1,rapid=s.category==6,tft=s.category==7;
     const int bottom=keyboard?382:tft?352:322;
     RECT root{};GetClientRect(GetAncestor(w,GA_ROOT),&root);
-    const int available=MulDiv(root.bottom,96,dpi)-78;
-    const int extra=(std::clamp)(available-bottom,0,42),mouseW=165+extra/2,mouseH=222+extra;
+    const int available=MulDiv(root.bottom,96,dpi)-86;
+    const int extra=(std::clamp)(available-bottom,0,120),mouseW=165+extra/2,mouseH=222+extra;
     const int panelX=mouseW+19,panelW=620-panelX,actionsX=panelX+(panelW-300)/2;
     SetWindowPos(w,nullptr,0,0,px(620),px(bottom+extra),SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
     pos(IDC_FACTORY_RESET,0,0,26,24);pos(IDC_BUTTON_MOUSE,0,30,mouseW,mouseH);
-    pos(IDC_BUTTON_SELECTED,panelX,90+extra/2,panelW,24);pos(IDC_BUTTON_MATRIX,panelX,120+extra/2,panelW,24);
+    pos(IDC_BUTTON_SELECTED,panelX,90+extra/2,panelW,24);pos(IDC_BUTTON_MATRIX,panelX,116+extra/2,panelW,30);
     pos(IDC_BUTTON_DISABLE,actionsX,150+extra/2,96,24);pos(IDC_RESET_BUTTON,actionsX+102,150+extra/2,96,24);pos(IDC_APPLY,actionsX+204,150+extra/2,96,24);
     constexpr int dots[][2]={{57,67},{119,67},{89,59},{10,96},{10,134},{89,30},{89,103}};
     for(unsigned i=0;i<7;++i)pos(IDC_BUTTON_DOT_BASE+i,dots[i][0]*mouseW/165-10,30+dots[i][1]*mouseH/222-10,20,20);
@@ -255,7 +255,7 @@ void categoryPopulate(HWND w,State& s,unsigned category,const ButtonAction* curr
     else EnableWindow(GetDlgItem(w,IDC_APPLY),s.loaded);
     buttonLayout(w,s);
 }
-void buttonPopulate(HWND w,State& s){if(!s.loaded)return;const auto a=selectedAction(s);set(w,IDC_BUTTON_SELECTED,L"Función actual · "+std::wstring(buttonNames[s.selected]));matrixPopulate(w,s);for(unsigned i=0;i<7;++i)buttonPresentation(w,IDC_BUTTON_DOT_BASE+i,i==s.selected);categoryPopulate(w,s,buttonActionCategory(a),&a);}
+void buttonPopulate(HWND w,State& s){if(!s.loaded)return;const auto a=selectedAction(s);set(w,IDC_BUTTON_SELECTED,L"Función actual · "+std::wstring(buttonNames[s.selected]));matrixPopulate(w,s);InvalidateRect(GetDlgItem(w,IDC_BUTTON_MOUSE),nullptr,FALSE);for(unsigned i=0;i<7;++i)buttonPresentation(w,IDC_BUTTON_DOT_BASE+i,i==s.selected);categoryPopulate(w,s,buttonActionCategory(a),&a);}
 void buttonsEnabled(HWND w,State& s,bool enabled){s.loaded=enabled;for(int id:{IDC_ACTION,IDC_VALUE,IDC_APPLY,IDC_BUTTON_MATRIX,IDC_KEY_COMBO1,IDC_KEY_COMBO2,IDC_KEY_COMBO3,IDC_KEY_CAPTURE,IDC_RAPID_INTERVAL,IDC_RAPID_COUNT,IDC_RESET_BUTTON,IDC_BUTTON_DISABLE,IDC_COUNTDOWN_SECONDS,IDC_COUNTDOWN_APPLY})EnableWindow(GetDlgItem(w,id),enabled);for(unsigned i=0;i<7;++i)EnableWindow(GetDlgItem(w,IDC_BUTTON_DOT_BASE+i),enabled);for(unsigned i=0;i<9;++i)EnableWindow(GetDlgItem(w,IDC_BUTTON_CATEGORY_BASE+i),enabled);for(unsigned i=0;i<4;++i)EnableWindow(GetDlgItem(w,IDC_BUTTON_MOD_BASE+i),enabled);}
 constexpr UINT CapturedKey=WM_APP+74;
 LRESULT CALLBACK captureProc(HWND h,UINT m,WPARAM wp,LPARAM lp,UINT_PTR id,DWORD_PTR){
@@ -270,11 +270,34 @@ ButtonAction draftAction(HWND w,const State& s){
     if(s.category==6){auto num=[&](int field){const auto v=get(w,field);if(v.empty()||v.size()>3||v.find_first_not_of(L"0123456789")!=std::wstring::npos)throw std::runtime_error("Intervalo y repeticiones: 1–255.");const auto x=std::stoul(v);if(!x||x>255)throw std::runtime_error("Intervalo y repeticiones: 1–255.");return static_cast<std::uint8_t>(x);};ButtonAction a{0x0B,static_cast<std::uint8_t>(chosenKey(w,IDC_KEY_COMBO1)),num(IDC_RAPID_INTERVAL),num(IDC_RAPID_COUNT)};if(!validButtonAction(a))throw std::runtime_error("Tecla de repetición no válida.");return a;}
     const auto row=SendDlgItemMessageW(w,IDC_ACTION,CB_GETCURSEL,0,0);if(row<0)throw std::runtime_error("Selecciona una acción.");const auto j=SendDlgItemMessageW(w,IDC_ACTION,CB_GETITEMDATA,row,0);if(j<1||j>=presetCount+macroActionCount)throw std::runtime_error("Acción inválida.");return presetAction(static_cast<unsigned>(j));
 }
-void drawMouse(const DRAWITEMSTRUCT& d){auto r=d.rcItem;auto t=theme_for_window(d.hwndItem);fill(d.hDC,r,t.background);const int W=r.right-r.left,H=r.bottom-r.top;auto box=[&](int x,int y,int a,int b){return RECT{r.left+W*x/100,r.top+H*y/100,r.left+W*a/100,r.top+H*b/100};};const auto edge=t.muted;rounded(d.hDC,box(24,2,96,98),W/2,t.surface,edge);rounded(d.hDC,box(46,14,62,39),W/10,t.surface,edge);fill(d.hDC,box(25,43,95,44),edge);fill(d.hDC,box(53,4,54,43),edge);rounded(d.hDC,box(14,39,26,48),W/12,t.surface,edge);rounded(d.hDC,box(14,56,26,65),W/12,t.surface,edge);}
+// Mouse vectorial dibujado a 3x y reducido, para suavizar los bordes.
+// Coordenadas en % del control; coinciden con los puntos numerados.
+void drawMouse(const DRAWITEMSTRUCT& d,unsigned sel){
+    const auto t=theme_for_window(d.hwndItem);const RECT r=d.rcItem;const int W=r.right-r.left,H=r.bottom-r.top,k=3;
+    HDC dc=CreateCompatibleDC(d.hDC);HBITMAP bmp=CreateCompatibleBitmap(d.hDC,W*k,H*k);auto oldBmp=SelectObject(dc,bmp);
+    auto X=[&](int v){return W*k*v/100;};auto Y=[&](int v){return H*k*v/100;};
+    fill(dc,RECT{0,0,W*k,H*k},t.background);
+    const int pt[][2]={{54,2},{75,2},{87,9},{88,25},{89,40},{84,50},{86,65},{90,82},{80,98},{54,98},{28,98},{18,82},{22,65},{24,50},{19,40},{20,25},{21,9},{33,2},{54,2}};
+    POINT body[19];for(int i=0;i<19;++i)body[i]={X(pt[i][0]),Y(pt[i][1])};
+    auto path=[&]{BeginPath(dc);PolyBezier(dc,body,19);CloseFigure(dc);EndPath(dc);};
+    HBRUSH shell=CreateSolidBrush(t.surface),mark=CreateSolidBrush(t.selected),acc=CreateSolidBrush(t.accent);
+    path();SelectObject(dc,shell);FillPath(dc);
+    if(sel<2){const int save=SaveDC(dc);path();SelectClipPath(dc,RGN_AND);RECT half{sel?X(54):0,0,sel?W*k:X(54),Y(44)};FillRect(dc,&half,mark);RestoreDC(dc,save);}
+    HPEN edge=CreatePen(PS_SOLID,2*k,t.muted),thin=CreatePen(PS_SOLID,k,t.border);
+    SelectObject(dc,edge);path();StrokePath(dc);
+    SelectObject(dc,thin);MoveToEx(dc,X(21),Y(44),nullptr);LineTo(dc,X(87),Y(44));MoveToEx(dc,X(54),Y(2),nullptr);LineTo(dc,X(54),Y(44));
+    auto pill=[&](int x1,int y1,int x2,int y2,bool on){SelectObject(dc,on?acc:shell);SelectObject(dc,edge);RoundRect(dc,X(x1),Y(y1),X(x2),Y(y2),X(x2-x1),X(x2-x1));};
+    pill(46,9,62,50,sel==2);
+    SelectObject(dc,edge);for(int y:{13,46}){const bool on=sel==(y<30?5u:6u);if(on){SelectObject(dc,acc);Ellipse(dc,X(49),Y(y-4),X(59),Y(y+4));}}
+    pill(15,38,23,50,sel==3);pill(15,54,23,66,sel==4);
+    SetStretchBltMode(d.hDC,HALFTONE);SetBrushOrgEx(d.hDC,0,0,nullptr);StretchBlt(d.hDC,r.left,r.top,W,H,dc,0,0,W*k,H*k,SRCCOPY);
+    SelectObject(dc,GetStockObject(BLACK_PEN));SelectObject(dc,GetStockObject(WHITE_BRUSH));SelectObject(dc,oldBmp);
+    DeleteObject(bmp);DeleteObject(shell);DeleteObject(mark);DeleteObject(acc);DeleteObject(edge);DeleteObject(thin);DeleteDC(dc);
+}
 INT_PTR CALLBACK buttonDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     auto* s=reinterpret_cast<State*>(GetWindowLongPtrW(w,DWLP_USER));
     if(msg==WM_INITDIALOG){
-        s=reinterpret_cast<State*>(lp);SetWindowLongPtrW(w,DWLP_USER,lp);styleEditorPage(w);
+        s=reinterpret_cast<State*>(lp);SetWindowLongPtrW(w,DWLP_USER,lp);styleEditorPage(w);{static HFONT big=create_font(window_dpi(w),18);SendDlgItemMessageW(w,IDC_BUTTON_MATRIX,WM_SETFONT,reinterpret_cast<WPARAM>(big),FALSE);}
         SendDlgItemMessageW(w,IDC_COUNTDOWN_SECONDS,TBM_SETRANGE,TRUE,MAKELPARAM(1,90));gdi_engine::set_slider(GetDlgItem(w,IDC_COUNTDOWN_SECONDS),s->countdown);
         for(int id:{IDC_KEY_COMBO1,IDC_KEY_COMBO2,IDC_KEY_COMBO3}){addKey(w,id,0);for(unsigned k=4;k<=0x73;++k)addKey(w,id,k);for(unsigned k=0xE0;k<=0xE7;++k)addKey(w,id,k);select(w,id,0);}
         for(unsigned i=0;i<7;++i)SetWindowPos(GetDlgItem(w,IDC_BUTTON_DOT_BASE+i),HWND_TOP,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE);
@@ -282,7 +305,7 @@ INT_PTR CALLBACK buttonDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     }
     if(!s)return FALSE;if(msg==WM_CLOSE)return TRUE;
     if(msg==WM_DPICHANGED_AFTERPARENT){buttonLayout(w,*s);return TRUE;}
-    if(msg==WM_DRAWITEM&&wp==IDC_BUTTON_MOUSE){drawMouse(*reinterpret_cast<const DRAWITEMSTRUCT*>(lp));return TRUE;}
+    if(msg==WM_DRAWITEM&&wp==IDC_BUTTON_MOUSE){drawMouse(*reinterpret_cast<const DRAWITEMSTRUCT*>(lp),s->selected);return TRUE;}
     if(msg==WM_NOTIFY){const auto* n=reinterpret_cast<const NMHDR*>(lp);if(n&&n->idFrom==IDC_BUTTON_MATRIX&&n->code==GDI_ENGINE_GRID_SELECTION&&s->loaded){const auto row=reinterpret_cast<const GridNotification*>(lp)->row;if(row>=0&&row<7){s->selected=static_cast<unsigned>(row);buttonPopulate(w,*s);}return TRUE;}return FALSE;}
     if(msg==WM_HSCROLL&&reinterpret_cast<HWND>(lp)==GetDlgItem(w,IDC_COUNTDOWN_SECONDS)){s->countdown=static_cast<unsigned>(gdi_engine::slider_value(GetDlgItem(w,IDC_COUNTDOWN_SECONDS)));set(w,IDC_COUNTDOWN_VALUE,std::to_wstring(s->countdown)+L" s");return TRUE;}
     if(msg==CapturedKey&&s->loaded&&s->category==1){unsigned count=0;for(unsigned i=0;i<4;++i){const bool on=(lp&(1<<i))!=0;count+=on;CheckDlgButton(w,IDC_BUTTON_MOD_BASE+i,on?BST_CHECKED:BST_UNCHECKED);}selectKey(w,IDC_KEY_COMBO1,static_cast<unsigned>(wp));selectKey(w,IDC_KEY_COMBO2,0);selectKey(w,IDC_KEY_COMBO3,0);set(w,IDC_KEY_CAPTURE,keyName(static_cast<unsigned>(wp)));set(w,IDC_RESULT,count>2?L"Máximo tres códigos HID.":L"Combinación capturada; pulsa Confirmar.");return TRUE;}

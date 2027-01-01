@@ -260,7 +260,7 @@ void layout(HWND w){
     const bool editor=currentPage<5&&pages[currentPage].window&&IsWindowEnabled(pages[currentPage].window);
     ShowWindow(viewport,editor?SW_SHOW:SW_HIDE);ShowWindow(pageHint,!editor?SW_SHOW:SW_HIDE);
     place(pageHint,margin,y,inner,px(38));
-    if(editor){if(currentPage==3||currentPage==4)aj159apexcontrol::layoutEditorPage(pages[currentPage].window,MulDiv(area,96,dpi));RECT pr{};GetWindowRect(pages[currentPage].window,&pr);const int ph=pr.bottom-pr.top;
+    if(editor){if(currentPage>=1)aj159apexcontrol::layoutEditorPage(pages[currentPage].window,MulDiv(area,96,dpi));RECT pr{};GetWindowRect(pages[currentPage].window,&pr);const int ph=pr.bottom-pr.top;
         pageScroll.set_range(ph,area,px(28));const int scrollW=pageScroll.visible()?px(16):0;
         place(viewport,margin,y,inner-scrollW,area);pageScroll.place(W-margin-px(14),y,area,dpi);positionPage();
         const int pageLeft=margin+(std::max)(0,(inner-scrollW-px(620))/2);
@@ -268,6 +268,8 @@ void layout(HWND w){
         if(general&&rate){SetWindowPos(GetDlgItem(w,RateLabel),HWND_TOP,pageLeft,y+px(54),px(138),px(24),SWP_NOACTIVATE);SetWindowPos(combo,HWND_TOP,pageLeft+px(144),y+px(54),px(157),px(24),SWP_NOACTIVATE);}
     }else{pageScroll.set_range(0,1);}
     InvalidateRect(w,nullptr,FALSE);
+    // Borra restos de controles recién ocultados (p. ej. el selector de perfil).
+    if(editor)RedrawWindow(viewport,nullptr,nullptr,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);
 }
 LRESULT CALLBACK viewportProc(HWND w,UINT m,WPARAM wp,LPARAM lp){
     if(m==WM_ERASEBKGND){RECT r{};GetClientRect(w,&r);fill(reinterpret_cast<HDC>(wp),r,theme_for_window(w).background);return 1;}
