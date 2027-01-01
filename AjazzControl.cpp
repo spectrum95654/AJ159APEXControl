@@ -253,7 +253,7 @@ void layout(HWND w){
     const int navY=top,navH=px(34),gap=px(4);
     for(int i=0;i<5;++i){const int x=margin+(inner+gap)*i/5;const int right=margin+(inner+gap)*(i+1)/5-gap;pos(NavBase+i,x,navY,right-x,navH);}
     const int y=navY+navH+px(6);const bool general=currentPage==2,rate=active&&aj159apexcontrol::supportsRate(*active);
-    const bool showProfile=(currentPage==0||general)&&active&&pages[currentPage].window;
+    const bool showProfile=currentPage<=2&&active&&pages[currentPage].window;
     showControl(w,ProfileBox,showProfile);
     for(int id:{RateLabel,Rate})showControl(w,id,general&&rate&&pages[2].window);showControl(w,Apply,false);
     const int bottom=H-px(6);const int area=std::max(px(40),bottom-y);
@@ -265,7 +265,7 @@ void layout(HWND w){
         place(viewport,margin,y,inner-scrollW,area);pageScroll.place(W-margin-px(14),y,area,dpi);positionPage();
         const int pageLeft=margin+(std::max)(0,(inner-scrollW-px(620))/2);
         if(showProfile)SetWindowPos(profileBox,HWND_TOP,pageLeft+px(512),y,px(108),px(24),SWP_NOACTIVATE);
-        if(general&&rate){SetWindowPos(GetDlgItem(w,RateLabel),HWND_TOP,pageLeft,y+px(54),px(138),px(24),SWP_NOACTIVATE);SetWindowPos(combo,HWND_TOP,pageLeft+px(144),y+px(54),px(157),px(24),SWP_NOACTIVATE);}
+        if(general&&rate){SetWindowPos(GetDlgItem(w,RateLabel),HWND_TOP,pageLeft+px(12),y+px(64),px(132),px(24),SWP_NOACTIVATE);SetWindowPos(combo,HWND_TOP,pageLeft+px(150),y+px(64),px(138),px(24),SWP_NOACTIVATE);}
     }else{pageScroll.set_range(0,1);}
     InvalidateRect(w,nullptr,FALSE);
     // Borra restos de controles recién ocultados (p. ej. el selector de perfil).

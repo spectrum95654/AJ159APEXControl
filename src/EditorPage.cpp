@@ -14,16 +14,23 @@
 namespace aj159apexcontrol {
 namespace {
 using namespace gdi_engine;
+void paintCards(HWND h,HDC dc){
+    using namespace gdi_engine;
+    const auto dpi=window_dpi(h);const auto t=theme_for_window(h);RECT r{};GetClientRect(h,&r);
+    const int g=(std::clamp)((MulDiv(r.bottom,96,dpi)-358)/6,0,14);
+    const int cards[][2]={{30,186+3*g},{194+4*g,288+5*g},{296+6*g,358+6*g}};
+    for(const auto& c:cards)rounded(dc,RECT{0,scale(c[0],dpi),r.right,scale(c[1],dpi)},scale(16,dpi),t.background,t.border);
+}
 LRESULT CALLBACK pageTheme(HWND h,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR id,DWORD_PTR){
     if(msg==WM_NCDESTROY){RemoveWindowSubclass(h,pageTheme,id);return DefSubclassProc(h,msg,wp,lp);}
     if(msg==WM_DRAWITEM&&wp>=630&&wp<=632){auto d=reinterpret_cast<const DRAWITEMSTRUCT*>(lp);if(d){fill(d->hDC,d->rcItem,theme_for_window(h).border);return TRUE;}}
-    if(msg==WM_ERASEBKGND){RECT r{};GetClientRect(h,&r);fill(reinterpret_cast<HDC>(wp),r,theme_for_window(h).background);return 1;}
+    if(msg==WM_ERASEBKGND){RECT r{};GetClientRect(h,&r);fill(reinterpret_cast<HDC>(wp),r,theme_for_window(h).background);if(GetDlgItem(h,IDC_GEN_DEBOUNCE))paintCards(h,reinterpret_cast<HDC>(wp));return 1;}
     if(msg==WM_DPICHANGED_AFTERPARENT){layoutEditorPage(h);PostMessageW(GetAncestor(h,GA_ROOT),PageLayoutChanged,0,0);}
     if(msg==gdi_engine_theme_changed()){RedrawWindow(h,nullptr,nullptr,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);return 0;}
     if(msg==WM_CTLCOLORDLG||msg==WM_CTLCOLORSTATIC||msg==WM_CTLCOLOREDIT||msg==WM_CTLCOLORLISTBOX||msg==WM_CTLCOLORBTN){
         const auto t=theme_for_window(h);auto dc=reinterpret_cast<HDC>(wp);auto child=reinterpret_cast<HWND>(lp);
         const auto bg=(msg==WM_CTLCOLOREDIT||msg==WM_CTLCOLORLISTBOX)?t.surface:t.background;
-        SetBkColor(dc,bg);SetTextColor(dc,child&&!IsWindowEnabled(child)?t.muted:t.text);SetDCBrushColor(dc,bg);
+        SetBkColor(dc,bg);SetTextColor(dc,child&&!IsWindowEnabled(child)?t.muted:t.text);SetDCBrushColor(dc,bg);const int cid=child?GetDlgCtrlID(child):0;if(cid==IDC_GROUP_SENSOR||cid==IDC_GROUP_POWER||cid==IDC_GROUP_PROFILES)SetTextColor(dc,t.accent);
         return reinterpret_cast<LRESULT>(GetStockObject(DC_BRUSH));
     }
     return DefSubclassProc(h,msg,wp,lp);
@@ -100,19 +107,24 @@ void layoutEditorPage(HWND page,int availableHeight){
         p(IDC_TFT_THUMBS,272,90,330,height-150);p(IDC_TFT_PREV,343,playY,26);p(IDC_TFT_PLAY,375,playY,26);p(IDC_TFT_NEXT,407,playY,26);p(IDC_TFT_DELAY,439,playY,70);p(IDC_TFT_MS_LABEL,515,playY,28);p(IDC_TFT_CLEAR_DEVICE,0,footerY,116);p(IDC_TFT_PARTIAL,352,footerY,126);p(IDC_APPLY,484,footerY,136);
         if(previousThumb.bottom!=px(height-150)||previousThumb.right!=px(330))PostMessageW(page,PageTftLayout,0,0);
     }else if(GetDlgItem(page,IDC_DPI_LIMIT)){
-        const int step=30+(std::clamp)((availableHeight-294)/7,0,14);size(294+7*(step-30));p(IDC_RESET_DPI,0,0,26);p(IDC_DPI_LIMIT_LABEL,278,0,80);p(IDC_DPI_LIMIT,364,0,174);p(IDC_DPI_LIMIT_VALUE,544,0,76);
+        const int step=30+(std::clamp)((availableHeight-294)/7,0,14);size(294+7*(step-30));p(IDC_RESET_DPI,0,0,26);p(IDC_DPI_LIMIT_LABEL,34,0,80);p(IDC_DPI_LIMIT,120,0,280);p(IDC_DPI_LIMIT_VALUE,406,0,70);
         const int xs[]={0,68,160,218,454,524},ws[]={62,86,52,230,64,96};for(int i=0;i<6;++i)p(610+i,xs[i],30,ws[i],18);
         for(int i=0;i<8;++i){const int y=54+step*i;p(600+i,0,y,62);p(IDC_DPI_ENABLED_BASE+i,97,y,28);p(IDC_DPI_ACTIVE_BASE+i,174,y,28);p(IDC_DPI_X_BASE+i,218,y,230);p(IDC_DPI_Y_BASE+i,454,y,64);p(IDC_DPI_RGB_BASE+i,524,y,96);}
     }else if(GetDlgItem(page,IDC_GEN_DEBOUNCE)){
-        const int g=(std::clamp)((availableHeight-306)/8,0,14);size(306+8*g);p(IDC_RESET_PARAMETERS,0,0,26);p(IDC_GROUP_SENSOR,0,30,130,18);p(630,136,39,484,1);
-        p(621,319,54,138);p(IDC_GEN_LOD,463,54,157);
-        p(620,0,84+1*g,138);p(IDC_GEN_DEBOUNCE,144,84+1*g,107);p(IDC_GEN_DEBOUNCE_VALUE,257,84+1*g,44);p(624,319,84+1*g,138);p(IDC_GEN_DOUBLE,463,84+1*g,157);
-        p(622,0,114+2*g,138);p(IDC_GEN_SCROLL,144,114+2*g,107);p(IDC_GEN_SCROLL_VALUE,257,114+2*g,44);p(623,319,114+2*g,138);p(IDC_GEN_BTNWHEEL,463,114+2*g,157);
-        p(627,0,144+3*g,255);p(IDC_GEN_RIPPLE,261,144+3*g,40);p(628,319,144+3*g,255);p(IDC_GEN_STRAIGHT,580,144+3*g,40);
-        p(IDC_GROUP_POWER,0,174+4*g,145,18);p(631,151,183+4*g,469,1);
-        p(625,0,198+5*g,138);p(IDC_GEN_SLEEP_BT,144,198+5*g,157);p(626,319,198+5*g,138);p(IDC_GEN_SLEEP_RF,463,198+5*g,157);
-        p(629,0,228+6*g,255);p(IDC_GEN_POWER,261,228+6*g,40);
-        p(IDC_GROUP_PROFILES,0,258+7*g,160,18);p(632,166,267+7*g,454,1);p(IDC_PROFILE_COPY,0,282+8*g,202);p(IDC_MENU_PROFILE,208,282+8*g,202);p(IDC_MENU_BACKUP,416,282+8*g,204);
+        // Tres tarjetas; las medidas deben coincidir con paintCards().
+        const int g=(std::clamp)((availableHeight-358)/6,0,14);size(358+6*g);p(IDC_RESET_PARAMETERS,0,0,26);
+        static HFONT title=CreateFontW(-px(13),0,0,0,FW_BOLD,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
+        for(int id:{IDC_GROUP_SENSOR,IDC_GROUP_POWER,IDC_GROUP_PROFILES})SendDlgItemMessageW(page,id,WM_SETFONT,reinterpret_cast<WPARAM>(title),FALSE);
+        for(int id:{630,631,632})ShowWindow(GetDlgItem(page,id),SW_HIDE);
+        p(IDC_GROUP_SENSOR,12,36,200,20);
+        p(621,322,64,132);p(IDC_GEN_LOD,460,64,148);
+        p(620,12,94+g,132);p(IDC_GEN_DEBOUNCE,150,94+g,90);p(IDC_GEN_DEBOUNCE_VALUE,244,94+g,44);p(624,322,94+g,132);p(IDC_GEN_DOUBLE,460,94+g,148);
+        p(622,12,124+2*g,132);p(IDC_GEN_SCROLL,150,124+2*g,90);p(IDC_GEN_SCROLL_VALUE,244,124+2*g,44);p(623,322,124+2*g,132);p(IDC_GEN_BTNWHEEL,460,124+2*g,148);
+        p(627,12,154+3*g,230);p(IDC_GEN_RIPPLE,248,154+3*g,40);p(628,322,154+3*g,230);p(IDC_GEN_STRAIGHT,568,154+3*g,40);
+        p(IDC_GROUP_POWER,12,200+4*g,200,20);
+        p(625,12,226+4*g,132);p(IDC_GEN_SLEEP_BT,150,226+4*g,138);p(626,322,226+4*g,132);p(IDC_GEN_SLEEP_RF,460,226+4*g,148);
+        p(629,12,256+5*g,230);p(IDC_GEN_POWER,248,256+5*g,40);
+        p(IDC_GROUP_PROFILES,12,302+6*g,200,20);p(IDC_PROFILE_COPY,12,326+6*g,190);p(IDC_MENU_PROFILE,214,326+6*g,190);p(IDC_MENU_BACKUP,416,326+6*g,192);
     }
 }
 void styleEditorPage(HWND page,bool embedded){
