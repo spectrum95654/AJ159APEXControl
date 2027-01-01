@@ -1,3 +1,13 @@
+## v0.2.8 — rediseño visual
+
+- Paleta propia grafito y turquesa; pestañas compactas con iconos nuevos.
+- Botones: mouse vectorial con la selección resaltada y mejor uso de la altura.
+- DPI: selector de perfil visible, color con franja lateral y filas repartidas.
+- Parámetros, Macros y TFT organizados en tarjetas.
+- TFT: barra de progreso durante el envío.
+- Diálogos propios con controles de GDIEngine.
+- Pendiente: validación visual en Windows, compilación MSVC y prueba de envío TFT.
+
 ## v0.2.6 — candidata de integración
 
 ## v0.2.7 — AjazzControl
