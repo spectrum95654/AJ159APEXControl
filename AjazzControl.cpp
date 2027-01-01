@@ -66,6 +66,13 @@ int currentPage=0;
 std::optional<unsigned> observedProfile;
 std::wstring settingsPath;
 void layout(HWND w);
+// Paleta propia: grafito + turquesa, en claro y oscuro.
+gdi_engine::Theme appTheme(bool isDark){
+    auto t=gdi_engine::window_theme(isDark);
+    if(isDark){t.background=RGB(19,22,26);t.surface=RGB(29,34,40);t.border=RGB(50,58,67);t.accent=RGB(52,211,186);t.selected=RGB(22,62,58);}
+    else{t.background=RGB(255,255,255);t.surface=RGB(245,247,249);t.border=RGB(222,228,233);t.accent=RGB(0,128,112);t.selected=RGB(222,243,239);}
+    return t;
+}
 void updatePage(HWND w);
 void invalidateMousePages();
 bool tftBusy(){return aj159apexcontrol::isTftBusy(pages[4]);}
@@ -78,8 +85,8 @@ std::wstring themePath() noexcept {try{
 void themeIcon(HDC dc,RECT r,COLORREF ink,COLORREF paper,void*){draw_list_glyph(dc,dark?ListGlyph::Sun:ListGlyph::Moon,r,ink,paper);}
 void infoIcon(HDC dc,RECT r,COLORREF ink,COLORREF paper,void*){draw_list_glyph(dc,ListGlyph::Info,r,ink,paper);}
 constexpr const wchar_t* navNames[]={L"Botones",L"DPI",L"Parámetros",L"Macros",L"TFT"};
-constexpr Glyph navGlyphs[]={Glyph::Mouse,Glyph::Search,Glyph::CurveEditor,Glyph::Report,Glyph::Monitor};
-ActionPresentation navPresentation(int page){ActionPresentation a{};a.custom_glyph=navGlyphs[page];a.layout.position=ActionIconPosition::Top;a.layout.radius=6;a.layout.icon_size=20;a.layout.padding=3;a.layout.gap=2;a.selected=currentPage==page;return a;}
+constexpr Glyph navGlyphs[]={Glyph::Mouse,Glyph::Gauge,Glyph::Wrench,Glyph::Report,Glyph::Monitor};
+ActionPresentation navPresentation(int page){ActionPresentation a{};a.custom_glyph=navGlyphs[page];a.layout.position=ActionIconPosition::Left;a.layout.radius=8;a.layout.icon_size=16;a.layout.padding=4;a.layout.gap=6;a.selected=currentPage==page;return a;}
 
 HDEVNOTIFY notifications=nullptr;
 std::optional<Mode> active;
@@ -111,7 +118,7 @@ LRESULT CALLBACK metricsProc(HWND h,UINT m,WPARAM wp,LPARAM lp,UINT_PTR id,DWORD
           if(headerDevices.rate&&aj159apexcontrol::supportsRate(mode))ms[n++]={Glyph::Activity,std::to_wstring(*headerDevices.rate)+L" Hz"};
           if(headerDevices.lod&&*headerDevices.lod<3){constexpr const wchar_t* l[]={L"0,7 mm",L"1 mm",L"2 mm"};ms[n++]={Glyph::LiftOff,l[*headerDevices.lod]};}
         }else {c.text(b,loading?L"Detectando…":L"Sin mouse",f.get(),t.muted,DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_NOPREFIX);return;}
-        DcState guard(dc);if(!guard)return;SelectObject(dc,f.get());std::array<int,5> widths{};int total=0;for(unsigned i=0;i<n;++i){SIZE a{};GetTextExtentPoint32W(dc,ms[i].text.c_str(),static_cast<int>(ms[i].text.size()),&a);widths[i]=px(18)+a.cx;total+=widths[i]+(i?px(7):0);}
+        DcState guard(dc);if(!guard)return;SelectObject(dc,f.get());std::array<int,5> widths{};int total=0;for(unsigned i=0;i<n;++i){SIZE a{};GetTextExtentPoint32W(dc,ms[i].text.c_str(),static_cast<int>(ms[i].text.size()),&a);widths[i]=px(21)+a.cx;total+=widths[i]+(i?px(7):0);}
         int x=std::max(0,(static_cast<int>(b.right)-total)/2);for(unsigned i=0;i<n;++i){if(x+widths[i]>b.right)break;const auto cy=b.bottom/2;if(ms[i].battery)draw_predator(dc,x+px(7),cy,px(14),PredatorGlyph::ExtraBatteryLevel,t.text,t.background,*headerDevices.battery);else draw_ui_glyph(dc,x+px(7),cy,px(14),ms[i].glyph,t.text,t.background);c.text({x+px(18),0,x+widths[i],b.bottom},ms[i].text.c_str(),f.get(),t.text);x+=widths[i]+px(7);}
     });return 0;}
     return DefSubclassProc(h,m,wp,lp);
@@ -243,7 +250,7 @@ void layout(HWND w){
     const int top=px(header_height)+px(4);
     for(int id:{TransportLabel,ModeBox,RefreshButton})showControl(w,id,false);
     for(auto h:{connection,batteryLabel,dpiLabel,lodLabel})ShowWindow(h,SW_HIDE);
-    const int navY=top,navH=px(46),gap=px(4);
+    const int navY=top,navH=px(34),gap=px(4);
     for(int i=0;i<5;++i){const int x=margin+(inner+gap)*i/5;const int right=margin+(inner+gap)*(i+1)/5-gap;pos(NavBase+i,x,navY,right-x,navH);}
     const int y=navY+navH+px(6);const bool general=currentPage==2,rate=active&&aj159apexcontrol::supportsRate(*active);
     const bool showProfile=(currentPage==0||general)&&active&&pages[currentPage].window;
@@ -270,7 +277,7 @@ LRESULT CALLBACK wnd(HWND w,UINT m,WPARAM wp,LPARAM lp){
     LRESULT frameResult=0;if(window_frame_message(w,m,wp,lp,frameResult))return frameResult;
     if(m==gdi_engine_theme_changed()){
         dark=wp!=0;header.set_dark(dark);header.invalidate_button(0);apply_window_frame(w,dark);
-        static bool applying=false;if(!applying){applying=true;auto t=window_theme(dark);if(!dark)t.background=RGB(255,255,255);set_window_palette(w,t);applying=false;}
+        static bool applying=false;if(!applying){applying=true;set_window_palette(w,appTheme(dark));applying=false;}
         set_container_background(w,theme_for_window(w).background);pageScroll.set_theme(theme_for_window(w));RedrawWindow(w,nullptr,nullptr,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);return 0;}
     switch(m){case WM_CREATE:{
     settingsPath=themePath();dark=!settingsPath.empty()&&GetPrivateProfileIntW(L"UI",L"Dark",0,settingsPath.c_str())!=0;
@@ -293,7 +300,7 @@ LRESULT CALLBACK wnd(HWND w,UINT m,WPARAM wp,LPARAM lp){
     control(w,L"STATIC",L"Frecuencia (Hz)",SS_CENTERIMAGE,0,0,1,1,RateLabel);
     combo=control(w,L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_TABSTOP,0,0,1,1,Rate);control(w,L"BUTTON",L"Aplicar frecuencia",WS_TABSTOP,0,0,1,1,Apply);
     if(!combo||!profileBox||!connection||!batteryLabel||!dpiLabel||!lodLabel||!pageHint)return -1;
-    created=true;updatePage(w);
+    created=true;set_window_palette(w,appTheme(dark));updatePage(w);
     DEV_BROADCAST_DEVICEINTERFACE_W filter{};filter.dbcc_size=sizeof(filter);filter.dbcc_devicetype=DBT_DEVTYP_DEVICEINTERFACE;HidD_GetHidGuid(&filter.dbcc_classguid);
     notifications=RegisterDeviceNotificationW(w,&filter,DEVICE_NOTIFY_WINDOW_HANDLE);PostMessageW(w,Startup,0,0);return 0;}
 case WM_SIZE:if(wp!=SIZE_MINIMIZED){LiveLayoutScope scope;layout(w);}return 0;

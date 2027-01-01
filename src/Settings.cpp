@@ -58,7 +58,7 @@ std::wstring get(HWND w,int id){wchar_t b[128]{};GetDlgItemTextW(w,id,b,128);ret
 std::wstring hex(unsigned v,unsigned width){std::wostringstream o;o<<std::uppercase<<std::hex<<std::setw(width)<<std::setfill(L'0')<<v;return o.str();}
 void showDpiColor(HWND w,unsigned row,unsigned rgb){
     set(w,IDC_DPI_RGB_BASE+row,L"#"+hex(rgb,6));
-    gdi_engine::ActionPresentation a{};a.show_icon=false;a.sample_color=RGB((rgb>>16)&255,(rgb>>8)&255,rgb&255);a.color_style=gdi_engine::ColorButtonStyle::Full;
+    gdi_engine::ActionPresentation a{};a.show_icon=false;a.sample_color=RGB((rgb>>16)&255,(rgb>>8)&255,rgb&255);a.color_style=gdi_engine::ColorButtonStyle::SideStripe;
     gdi_engine::set_action_presentation(GetDlgItem(w,IDC_DPI_RGB_BASE+row),a);
 }
 void chooseDpiColor(HWND w,State& s,unsigned row){
@@ -219,7 +219,7 @@ void buttonLayout(HWND w,const State& s){
     const bool keyboard=s.category==1,rapid=s.category==6,tft=s.category==7;
     const int bottom=keyboard?382:tft?352:322;
     RECT root{};GetClientRect(GetAncestor(w,GA_ROOT),&root);
-    const int available=MulDiv(root.bottom,96,dpi)-90;
+    const int available=MulDiv(root.bottom,96,dpi)-78;
     const int extra=(std::clamp)(available-bottom,0,42),mouseW=165+extra/2,mouseH=222+extra;
     const int panelX=mouseW+19,panelW=620-panelX,actionsX=panelX+(panelW-300)/2;
     SetWindowPos(w,nullptr,0,0,px(620),px(bottom+extra),SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
@@ -228,7 +228,7 @@ void buttonLayout(HWND w,const State& s){
     pos(IDC_BUTTON_DISABLE,actionsX,150+extra/2,96,24);pos(IDC_RESET_BUTTON,actionsX+102,150+extra/2,96,24);pos(IDC_APPLY,actionsX+204,150+extra/2,96,24);
     constexpr int dots[][2]={{57,67},{119,67},{89,59},{10,96},{10,134},{89,30},{89,103}};
     for(unsigned i=0;i<7;++i)pos(IDC_BUTTON_DOT_BASE+i,dots[i][0]*mouseW/165-10,30+dots[i][1]*mouseH/222-10,20,20);
-    for(unsigned i=0;i<9;++i){const int left=626*static_cast<int>(i)/9;const int right=626*static_cast<int>(i+1)/9;pos(IDC_BUTTON_CATEGORY_BASE+i,left,258+extra,right-left-6,24);}
+    constexpr int chip[]={62,66,86,66,52,66,80,52,58};for(unsigned i=0,left=0;i<9;left+=chip[i]+4,++i)pos(IDC_BUTTON_CATEGORY_BASE+i,static_cast<int>(left),258+extra,chip[i],24);
     pos(IDC_LABEL_ACTION,0,288+extra,76,24);pos(IDC_ACTION,82,288+extra,538,24);pos(IDC_LABEL_VALUE,0,288+extra,76,24);pos(IDC_VALUE,82,288+extra,538,24);
     if(keyboard){for(unsigned i=0;i<4;++i)pos(IDC_BUTTON_MOD_BASE+i,static_cast<int>(i)*75,288+extra,69,24);pos(IDC_BUTTON_KEY_LABEL,0,318+extra,76,24);pos(IDC_KEY_COMBO1,82,318+extra,175,24);pos(IDC_KEY_COMBO2,263,318+extra,175,24);pos(IDC_KEY_COMBO3,444,318+extra,176,24);pos(IDC_BUTTON_CAPTURE_LABEL,0,348+extra,76,24);pos(IDC_KEY_CAPTURE,82,348+extra,538,24);}
     if(rapid){pos(IDC_BUTTON_KEY_LABEL,0,288+extra,64,24);pos(IDC_KEY_COMBO1,70,288+extra,145,24);pos(IDC_BUTTON_INTERVAL_LABEL,221,288+extra,90,24);pos(IDC_RAPID_INTERVAL,317,288+extra,70,24);pos(IDC_BUTTON_COUNT_LABEL,393,288+extra,104,24);pos(IDC_RAPID_COUNT,503,288+extra,117,24);}
