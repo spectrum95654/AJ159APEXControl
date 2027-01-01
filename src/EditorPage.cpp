@@ -20,7 +20,7 @@ void paintCards(HWND h,HDC dc){
     using namespace gdi_engine;
     const auto dpi=window_dpi(h);const auto t=theme_for_window(h);RECT r{};GetClientRect(h,&r);const int H=MulDiv(r.bottom,96,dpi);
     auto card=[&](int x,int y,int right,int bottom){rounded(dc,RECT{scale(x,dpi),scale(y,dpi),scale(right,dpi),scale(bottom,dpi)},scale(16,dpi),t.background,t.border);};
-    if(GetDlgItem(h,IDC_GEN_DEBOUNCE)){const int g=(std::clamp)((H-358)/6,0,14);card(0,30,620,186+3*g);card(0,194+4*g,620,288+5*g);card(0,296+6*g,620,358+6*g);}
+    if(GetDlgItem(h,IDC_GEN_DEBOUNCE)){const int g=(std::clamp)((H-328)/5,0,14);card(0,30,620,186+3*g);card(0,194+4*g,620,258+4*g);card(0,266+5*g,620,328+5*g);}
     else if(GetDlgItem(h,IDC_MACRO_LIST))card(0,0,620,74);
     else if(GetDlgItem(h,IDC_TFT_PREVIEW)){card(0,0,620,42);card(266,48,620,H-32);}
 }
@@ -118,7 +118,7 @@ void layoutEditorPage(HWND page,int availableHeight){
         for(int i=0;i<8;++i){const int y=54+step*i;p(600+i,0,y,62);p(IDC_DPI_ENABLED_BASE+i,97,y,28);p(IDC_DPI_ACTIVE_BASE+i,174,y,28);p(IDC_DPI_X_BASE+i,218,y,230);p(IDC_DPI_Y_BASE+i,454,y,64);p(IDC_DPI_RGB_BASE+i,524,y,96);}
     }else if(GetDlgItem(page,IDC_GEN_DEBOUNCE)){
         // Tres tarjetas; las medidas deben coincidir con paintCards().
-        const int g=(std::clamp)((availableHeight-358)/6,0,14);size(358+6*g);p(IDC_RESET_PARAMETERS,0,0,26);
+        const int g=(std::clamp)((availableHeight-328)/5,0,14);size(328+5*g);p(IDC_RESET_PARAMETERS,0,0,26);
         static HFONT title=CreateFontW(-px(13),0,0,0,FW_BOLD,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
         for(int id:{IDC_GROUP_SENSOR,IDC_GROUP_POWER,IDC_GROUP_PROFILES})SendDlgItemMessageW(page,id,WM_SETFONT,reinterpret_cast<WPARAM>(title),FALSE);
         for(int id:{630,631,632})ShowWindow(GetDlgItem(page,id),SW_HIDE);
@@ -129,8 +129,7 @@ void layoutEditorPage(HWND page,int availableHeight){
         p(627,12,154+3*g,230);p(IDC_GEN_RIPPLE,248,154+3*g,40);p(628,322,154+3*g,230);p(IDC_GEN_STRAIGHT,568,154+3*g,40);
         p(IDC_GROUP_POWER,12,200+4*g,200,20);
         p(625,12,226+4*g,132);p(IDC_GEN_SLEEP_BT,150,226+4*g,138);p(626,322,226+4*g,132);p(IDC_GEN_SLEEP_RF,460,226+4*g,148);
-        p(629,12,256+5*g,230);p(IDC_GEN_POWER,248,256+5*g,40);
-        p(IDC_GROUP_PROFILES,12,302+6*g,200,20);p(IDC_PROFILE_COPY,12,326+6*g,190);p(IDC_MENU_PROFILE,214,326+6*g,190);p(IDC_MENU_BACKUP,416,326+6*g,192);
+        p(IDC_GROUP_PROFILES,12,272+5*g,200,20);p(IDC_PROFILE_COPY,12,296+5*g,190);p(IDC_MENU_PROFILE,214,296+5*g,190);p(IDC_MENU_BACKUP,416,296+5*g,192);
     }
 }
 // Sustituye la barra de título de Windows por el encabezado de GDIEngine.
@@ -146,7 +145,7 @@ void attachHeader(HWND w){
     RECT client{};GetClientRect(w,&client);
     std::vector<HWND> children;for(auto c=GetWindow(w,GW_CHILD);c;c=GetWindow(c,GW_HWNDNEXT))children.push_back(c);
     for(auto c:children){RECT r{};GetWindowRect(c,&r);MapWindowPoints(nullptr,w,reinterpret_cast<POINT*>(&r),2);SetWindowPos(c,nullptr,r.left,r.top+top,0,0,SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE);}
-    const auto style=(GetWindowLongPtrW(w,GWL_STYLE)&~static_cast<LONG_PTR>(WS_CAPTION))|WS_BORDER;
+    const auto style=(GetWindowLongPtrW(w,GWL_STYLE)&~static_cast<LONG_PTR>(WS_CAPTION))|WS_POPUP|WS_SYSMENU|WS_CLIPCHILDREN;
     const auto ex=GetWindowLongPtrW(w,GWL_EXSTYLE)&~static_cast<LONG_PTR>(WS_EX_DLGMODALFRAME);
     SetWindowLongPtrW(w,GWL_STYLE,style);SetWindowLongPtrW(w,GWL_EXSTYLE,ex);
     RECT outer{0,0,client.right,client.bottom+top};AdjustWindowRectEx(&outer,static_cast<DWORD>(style),FALSE,static_cast<DWORD>(ex));
@@ -155,6 +154,7 @@ void attachHeader(HWND w){
     const HeaderButton close[]={{0,L"Cerrar",HeaderCommand::Close}};
     if(!p->header.create(w,{p->title,L"",nullptr,dark,close,1})||!SetWindowSubclass(w,popupHeaderProc,0xA15A,reinterpret_cast<DWORD_PTR>(p))){delete p;return;}
     p->header.place(client.right,dpi);
+    apply_window_frame(w,dark);
 }
 void styleEditorPage(HWND page,bool embedded){
     SetWindowSubclass(page,pageTheme,0xA159,0);

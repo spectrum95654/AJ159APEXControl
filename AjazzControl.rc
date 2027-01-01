@@ -151,7 +151,6 @@ BEGIN
     EDITTEXT IDC_GEN_DOUBLE, 110, 62, 52, 15, ES_NUMBER | ES_CENTER | WS_TABSTOP
     LTEXT "Ripple Correction", 627, 0, 0, 1, 1
     LTEXT "Straight Correction", 628, 0, 0, 1, 1
-    LTEXT "Ahorro energético (experimental)", 629, 0, 0, 1, 1
     CONTROL "Ripple Correction", IDC_GEN_RIPPLE, "Button", BS_AUTO3STATE | WS_TABSTOP, 8, 81, 154, 14
     CONTROL "Straight Correction", IDC_GEN_STRAIGHT, "Button", BS_AUTO3STATE | WS_TABSTOP, 170, 81, 152, 14
     LTEXT "Energía y suspensión", IDC_GROUP_POWER, 8, 99, 314, 11
@@ -160,7 +159,6 @@ BEGIN
     LTEXT "Suspensión 2.4G", 626, 170, 116, 100, 11
     COMBOBOX IDC_GEN_SLEEP_RF, 270, 113, 52, 90, CBS_DROPDOWNLIST | WS_TABSTOP
     
-    CONTROL "Ahorro energético (experimental)", IDC_GEN_POWER, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 8, 143, 314, 13
     CONTROL "", 630, "Static", SS_OWNERDRAW, 0, 0, 1, 1
     CONTROL "", 631, "Static", SS_OWNERDRAW, 0, 0, 1, 1
     CONTROL "", 632, "Static", SS_OWNERDRAW, 0, 0, 1, 1
