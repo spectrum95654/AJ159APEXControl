@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(AjazzControl VERSION 0.2.8 LANGUAGES CXX)
+project(AjazzControl VERSION 0.2.9 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -53,15 +53,17 @@ if(WIN32)
   target_compile_options(AjazzControl PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/W4> $<$<COMPILE_LANGUAGE:CXX>:/utf-8> $<$<AND:$<COMPILE_LANGUAGE:CXX>,$<CONFIG:Release>>:/Gw>)
   target_link_options(AjazzControl PRIVATE /MANIFESTUAC:level=\'asInvoker\' $<$<CONFIG:Release>:/OPT:REF> $<$<CONFIG:Release>:/OPT:ICF>)
   # Embed the exact executable produced for this configuration, not a second build.
-  file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/setup-$<CONFIG>.rc.in"
-       CONTENT "100 ICON \"${CMAKE_CURRENT_SOURCE_DIR}/AjazzControl.ico\"\n101 RCDATA \"$<TARGET_FILE:AjazzControl>\"\n")
-  # Regenerate the resource whenever the embedded executable changes, including
+  # The resource is regenerated whenever that executable changes, including
   # incremental builds; a target-order dependency alone is insufficient.
-  add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/setup-$<CONFIG>.rc"
-    COMMAND ${CMAKE_COMMAND} -E copy "${CMAKE_CURRENT_BINARY_DIR}/setup-$<CONFIG>.rc.in" "${CMAKE_CURRENT_BINARY_DIR}/setup-$<CONFIG>.rc"
-    DEPENDS AjazzControl "${CMAKE_CURRENT_BINARY_DIR}/setup-$<CONFIG>.rc.in" "${CMAKE_CURRENT_SOURCE_DIR}/AjazzControl.ico"
+  set(setup_rc "${CMAKE_CURRENT_BINARY_DIR}/setup-$<CONFIG>.rc")
+  add_custom_command(OUTPUT "${setup_rc}"
+    COMMAND ${CMAKE_COMMAND} "-DAPP=$<TARGET_FILE:AjazzControl>" "-DICON=${CMAKE_CURRENT_SOURCE_DIR}/AjazzControl.ico"
+            "-DOUT=${setup_rc}" -P "${CMAKE_CURRENT_SOURCE_DIR}/installer/embed.cmake"
+    DEPENDS AjazzControl "${CMAKE_CURRENT_SOURCE_DIR}/installer/embed.cmake" "${CMAKE_CURRENT_SOURCE_DIR}/AjazzControl.ico"
     VERBATIM)
-  add_executable(AjazzControl_Setup WIN32 installer/Setup.cpp installer/SetupVersion.rc src/Automation.cpp "${CMAKE_CURRENT_BINARY_DIR}/setup-$<CONFIG>.rc")
+  add_executable(AjazzControl_Setup WIN32 installer/setup/setup.cpp installer/setup/setup_install.cpp
+    installer/setup/setup_system.cpp installer/setup/setup_types.cpp installer/setup/setup_window.cpp
+    installer/SetupVersion.rc src/Automation.cpp "${setup_rc}")
   add_dependencies(AjazzControl_Setup AjazzControl)
   target_include_directories(AjazzControl_Setup PRIVATE include "${CMAKE_CURRENT_BINARY_DIR}/generated")
   target_compile_definitions(AjazzControl_Setup PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0A00)

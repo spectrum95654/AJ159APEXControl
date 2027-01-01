@@ -4,4 +4,5 @@ namespace aj159apexcontrol { void enableClockTask(); void ensureClockTask(); voi
 std::wstring interactiveUserSid();
 void verifyNoLegacyClockTaskForUser(const std::wstring& userSid);
 void enableClockTaskForUser(const std::wstring& path, const std::wstring& userSid);
-void disableClockTaskForUser(const std::wstring& userSid); }
+void disableClockTaskForUser(const std::wstring& userSid);
+bool clockTaskRunningForUser(const std::wstring& userSid); }

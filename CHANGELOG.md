@@ -1,3 +1,10 @@
+## v0.2.9 — instalador renovado
+
+- Instalador modular (`installer/setup/`) con cabecera propia, tema claro/oscuro, créditos, barra de progreso y registro de operaciones.
+- Opciones: acceso directo en el escritorio y abrir después de instalar (sin elevación).
+- Cierra AjazzControl de forma ordenada y espera la sincronización del reloj antes de reemplazar o borrar archivos.
+- Pendiente: compilación MSVC y prueba de instalación, actualización y desinstalación en Windows.
+
 ## v0.2.8 — rediseño visual
 
 - Paleta propia grafito y turquesa; pestañas compactas con iconos nuevos.

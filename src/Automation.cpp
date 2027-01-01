@@ -45,6 +45,9 @@ std::wstring interactiveUserSid(){
     if(!process.v)throw std::runtime_error("No se pudo identificar la cuenta del escritorio.");
     return processSid(process.v);
 }
+bool clockTaskRunningForUser(const std::wstring& owner){Scheduler s(owner);Bstr name(s.name);ComPtr<IRegisteredTask> task;
+    const auto hr=s.folder->GetTask(name.v,task.GetAddressOf());if(hr==HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND)||hr==HRESULT_FROM_WIN32(ERROR_PATH_NOT_FOUND))return false;
+    check(hr,"Buscar tarea");TASK_STATE state=TASK_STATE_UNKNOWN;check(task->get_State(&state),"Estado de la tarea de reloj");return state==TASK_STATE_RUNNING||state==TASK_STATE_QUEUED;}
 void enableClockTask(){enableClockTaskFor(exePath());}
 static void registerClockTask(const std::wstring& p,const std::wstring& userSid,bool installer){
     Scheduler s(userSid);checkLegacyTask(s); const auto u=xml(s.user),dir=p.substr(0,p.find_last_of(L'\\'));

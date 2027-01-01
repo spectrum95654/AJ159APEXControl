@@ -1,0 +1,6 @@
+if(NOT EXISTS "${APP}" OR NOT EXISTS "${ICON}")
+  message(FATAL_ERROR "Missing installer payload")
+endif()
+file(TO_CMAKE_PATH "${APP}" APP)
+file(TO_CMAKE_PATH "${ICON}" ICON)
+file(WRITE "${OUT}" "101 ICON \"${ICON}\"\n201 RCDATA \"${APP}\"\n")
