@@ -29,7 +29,8 @@
 #include <commctrl.h>
 namespace aj159apexcontrol {
 namespace {
-struct State { Mode mode; Editor editor; Block block{}; unsigned profile=0; bool loaded=false; DpiTable dpi{}; unsigned selected=0,category=0,countdown=30; unsigned limitIndex=1; std::array<unsigned,8> dpiSliderBaseline{}; gdi_engine::ColorPickerPanel picker; HWND dpiPage=nullptr; unsigned colorRow=0; };
+struct State { Mode mode; Editor editor; Block block{}; unsigned profile=0; bool loaded=false; DpiTable dpi{}; unsigned selected=0,category=0,countdown=30; unsigned limitIndex=1; std::array<unsigned,8> dpiSliderBaseline{}; gdi_engine::ColorPickerPanel picker; HWND dpiPage=nullptr; unsigned colorRow=0; int undoRow=-1; ButtonAction undoAction{}; };
+constexpr int ButtonRow=700, ButtonUndo=710;
 struct Preset {const wchar_t* label; ButtonAction action;};
 constexpr Preset presets[]={
     {L"Personalizado (4 bytes HEX)",{}},{L"Deshabilitar",{0,0,0,0}},
@@ -170,7 +171,7 @@ INT_PTR CALLBACK dpiDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         try{chooseDpiColor(w,*s,static_cast<unsigned>(id-IDC_DPI_RGB_BASE));}catch(const std::exception& e){set(w,IDC_RESULT,L"ERROR: "+widen(e.what()));}return TRUE;
     }
     if(id==IDC_RESET_DPI){
-        if(uiMessage(GetAncestor(w,GA_ROOTOWNER),L"¿Restaurar los DPI del perfil activo?",L"Restaurar DPI",MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)!=IDYES)return TRUE;
+        if(!confirmRestore(GetAncestor(w,GA_ROOTOWNER),L"Restaurar DPI",s->mode,L"Los niveles DPI del perfil activo y el nivel seleccionado.",L"Los colores de cada nivel y los demás perfiles."))return TRUE;
         try{WaitCursor cursor;OperationLock lock;Hid h(s->mode);Protocol p(h);Block verified{};const bool changed=p.resetDpi(s->block,&verified);s->block=verified;dpiPopulate(w,*s);set(w,IDC_RESULT,changed?L"DPI restaurados.":L"Sin cambios.");PostMessageW(GetAncestor(w,GA_ROOT),PageChanged,0,0);}catch(const std::exception& e){dpiEnabled(w,*s,false);set(w,IDC_RESULT,L"ERROR: "+widen(e.what())+L". Pulsa nuevamente la pestaña.");}return TRUE;
     }
     if(id!=IDC_APPLY)return FALSE;
@@ -192,12 +193,14 @@ std::wstring keyName(unsigned k){
     if(k>=0x3A&&k<=0x45)return L"F"+std::to_wstring(k-0x39);
     if(k>=0x68&&k<=0x73)return L"F"+std::to_wstring(k-0x68+13);
     if(k>=0xE0&&k<=0xE7){const wchar_t* names[]={L"Ctrl izq.",L"Shift izq.",L"Alt izq.",L"Win izq.",L"Ctrl der.",L"Shift der.",L"Alt der.",L"Win der."};return names[k-0xE0];}
-    switch(k){case 0x28:return L"Enter";case 0x29:return L"Esc";case 0x2A:return L"Retroceso";case 0x2B:return L"Tab";case 0x2C:return L"Espacio";case 0x4F:return L"Derecha";case 0x50:return L"Izquierda";case 0x51:return L"Abajo";case 0x52:return L"Arriba";case 0x4C:return L"Suprimir";case 0x4A:return L"Inicio";case 0x4D:return L"Fin";}
+    if(k>=0x2D&&k<=0x38&&k!=0x32){const wchar_t* us[]={L"-",L"=",L"[",L"]",L"\\",L"",L";",L"'",L"`",L",",L".",L"/"};return std::wstring(us[k-0x2D])+L" (US)";}
+    if(k>=0x59&&k<=0x62)return L"Num "+std::to_wstring((k-0x58)%10);
+    switch(k){case 0x39:return L"Bloq Mayús";case 0x46:return L"Impr Pant";case 0x47:return L"Bloq Despl";case 0x48:return L"Pausa";case 0x49:return L"Insert";case 0x4B:return L"Re Pág";case 0x4E:return L"Av Pág";case 0x54:return L"Num /";case 0x55:return L"Num *";case 0x56:return L"Num -";case 0x57:return L"Num +";case 0x63:return L"Num .";case 0x65:return L"Menú";case 0x28:return L"Enter";case 0x29:return L"Esc";case 0x2A:return L"Retroceso";case 0x2B:return L"Tab";case 0x2C:return L"Espacio";case 0x4F:return L"Derecha";case 0x50:return L"Izquierda";case 0x51:return L"Abajo";case 0x52:return L"Arriba";case 0x4C:return L"Suprimir";case 0x4A:return L"Inicio";case 0x4D:return L"Fin";}
     return L"HID "+hex(k,2);
 }
 void addKey(HWND w,int id,unsigned k){const auto name=keyName(k);const auto row=SendDlgItemMessageW(w,id,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(name.c_str()));if(row>=0)SendDlgItemMessageW(w,id,CB_SETITEMDATA,row,k);}
 unsigned chosenKey(HWND w,int id){auto row=SendDlgItemMessageW(w,id,CB_GETCURSEL,0,0);if(row<0)throw std::runtime_error("Selecciona una tecla.");return static_cast<unsigned>(SendDlgItemMessageW(w,id,CB_GETITEMDATA,row,0));}
-unsigned vkHid(unsigned v){if(v>='A'&&v<='Z')return v-'A'+4;if(v>='1'&&v<='9')return v-'1'+30;if(v=='0')return 39;if(v>=VK_F1&&v<=VK_F12)return v-VK_F1+0x3A;if(v>=VK_F13&&v<=VK_F24)return v-VK_F13+0x68;switch(v){case VK_RETURN:return 0x28;case VK_ESCAPE:return 0x29;case VK_BACK:return 0x2A;case VK_TAB:return 0x2B;case VK_SPACE:return 0x2C;case VK_LEFT:return 0x50;case VK_RIGHT:return 0x4F;case VK_UP:return 0x52;case VK_DOWN:return 0x51;case VK_DELETE:return 0x4C;case VK_HOME:return 0x4A;case VK_END:return 0x4D;}return 0;}
+unsigned vkHid(unsigned v){if(v>='A'&&v<='Z')return v-'A'+4;if(v>='1'&&v<='9')return v-'1'+30;if(v=='0')return 39;if(v>=VK_F1&&v<=VK_F12)return v-VK_F1+0x3A;if(v>=VK_F13&&v<=VK_F24)return v-VK_F13+0x68;constexpr unsigned more[][2]={{VK_OEM_MINUS,0x2D},{VK_OEM_PLUS,0x2E},{VK_OEM_4,0x2F},{VK_OEM_6,0x30},{VK_OEM_5,0x31},{VK_OEM_1,0x33},{VK_OEM_7,0x34},{VK_OEM_3,0x35},{VK_OEM_COMMA,0x36},{VK_OEM_PERIOD,0x37},{VK_OEM_2,0x38},{VK_CAPITAL,0x39},{VK_SCROLL,0x47},{VK_PAUSE,0x48},{VK_INSERT,0x49},{VK_PRIOR,0x4B},{VK_NEXT,0x4E},{VK_DIVIDE,0x54},{VK_MULTIPLY,0x55},{VK_SUBTRACT,0x56},{VK_ADD,0x57},{VK_NUMPAD0,0x62},{VK_DECIMAL,0x63},{VK_APPS,0x65}};for(const auto& m:more)if(m[0]==v)return m[1];if(v>=VK_NUMPAD1&&v<=VK_NUMPAD9)return v-VK_NUMPAD1+0x59;switch(v){case VK_RETURN:return 0x28;case VK_ESCAPE:return 0x29;case VK_BACK:return 0x2A;case VK_TAB:return 0x2B;case VK_SPACE:return 0x2C;case VK_LEFT:return 0x50;case VK_RIGHT:return 0x4F;case VK_UP:return 0x52;case VK_DOWN:return 0x51;case VK_DELETE:return 0x4C;case VK_HOME:return 0x4A;case VK_END:return 0x4D;}return 0;}
 // Assignment workspace: the grid and the mouse targets share one selection.
 using namespace gdi_engine;
 constexpr const wchar_t* categoryNames[]={L"Mouse",L"Teclado",L"Multimedia",L"Macros",L"DPI",L"Perfiles",L"Repetición",L"TFT",L"HEX avanzado"};
@@ -224,8 +227,10 @@ void buttonLayout(HWND w,const State& s){
     const int panelX=mouseW+19,panelW=620-panelX,actionsX=panelX+(panelW-300)/2;
     SetWindowPos(w,nullptr,0,0,px(620),px(bottom+extra),SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
     pos(IDC_FACTORY_RESET,0,0,26,24);pos(IDC_BUTTON_MOUSE,0,30,mouseW,mouseH);
-    pos(IDC_BUTTON_SELECTED,panelX,90+extra/2,panelW,24);pos(IDC_BUTTON_MATRIX,panelX,116+extra/2,panelW,30);
-    pos(IDC_BUTTON_DISABLE,actionsX,150+extra/2,96,24);pos(IDC_RESET_BUTTON,actionsX+102,150+extra/2,96,24);pos(IDC_APPLY,actionsX+204,150+extra/2,96,24);
+    const int top=30+extra/2,quarter=(panelW-18)/4;
+    for(int i=0;i<7;++i)pos(ButtonRow+i,panelX,top+i*26,panelW,24);
+    const int actions[]={IDC_BUTTON_DISABLE,IDC_RESET_BUTTON,ButtonUndo,IDC_APPLY};
+    for(int i=0;i<4;++i)pos(actions[i],panelX+i*(quarter+6),top+186,quarter,24);
     // Posiciones en las coordenadas de referencia del dibujo (404 x 761).
     constexpr int dots[][2]={{95,170},{310,170},{202,150},{-45,290},{-45,408},{202,55},{202,255}};
     const int ox=(mouseW-mouseH*404/761)/2;
@@ -248,7 +253,7 @@ void categoryPopulate(HWND w,State& s,unsigned category,const ButtonAction* curr
     for(unsigned i=0;i<4;++i){visible(w,IDC_BUTTON_MOD_BASE+i,keyboard);CheckDlgButton(w,IDC_BUTTON_MOD_BASE+i,BST_UNCHECKED);}
     for(int id:{IDC_RAPID_INTERVAL,IDC_RAPID_COUNT,IDC_BUTTON_INTERVAL_LABEL,IDC_BUTTON_COUNT_LABEL})visible(w,id,rapid);
     if(keyboard||rapid){for(int id:{IDC_KEY_COMBO1,IDC_KEY_COMBO2,IDC_KEY_COMBO3})selectKey(w,id,0);set(w,IDC_KEY_CAPTURE,L"Pulsa una combinación aquí");}
-    if(current&&keyboard)for(unsigned i=0;i<3;++i)selectKey(w,IDC_KEY_COMBO1+i,(*current)[i+1]);
+    if(current&&keyboard){unsigned next=0;for(unsigned i=1;i<4;++i){const unsigned k=(*current)[i];if(k>=0xE0&&k<=0xE3){constexpr unsigned bit[]={0,2,1,3};CheckDlgButton(w,IDC_BUTTON_MOD_BASE+bit[k-0xE0],BST_CHECKED);}else if(k)selectKey(w,IDC_KEY_COMBO1+next++,k);}}
     if(rapid){selectKey(w,IDC_KEY_COMBO1,current?(*current)[1]:4);set(w,IDC_RAPID_INTERVAL,std::to_wstring(current?(*current)[2]:100));set(w,IDC_RAPID_COUNT,std::to_wstring(current?(*current)[3]:10));}
     for(int id:{IDC_COUNTDOWN_LABEL,IDC_COUNTDOWN_SECONDS,IDC_COUNTDOWN_VALUE,IDC_COUNTDOWN_APPLY}){visible(w,id,category==7);EnableWindow(GetDlgItem(w,id),s.loaded&&s.mode!=Mode::Bluetooth);}
     if(category==7){gdi_engine::set_slider(GetDlgItem(w,IDC_COUNTDOWN_SECONDS),s.countdown);set(w,IDC_COUNTDOWN_VALUE,std::to_wstring(s.countdown)+L" s");}
@@ -304,13 +309,15 @@ void drawMouse(const DRAWITEMSTRUCT& d,unsigned sel){
     SelectObject(dc,GetStockObject(BLACK_PEN));SelectObject(dc,GetStockObject(WHITE_BRUSH));SelectObject(dc,oldBmp);
     DeleteObject(bmp);DeleteObject(shell);DeleteObject(black);DeleteObject(acc);DeleteObject(seam);DeleteObject(none);DeleteDC(dc);
 }
-INT_PTR CALLBACK buttonDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
+INT_PTR CALLBACK buttonDialogCore(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     auto* s=reinterpret_cast<State*>(GetWindowLongPtrW(w,DWLP_USER));
     if(msg==WM_INITDIALOG){
         s=reinterpret_cast<State*>(lp);SetWindowLongPtrW(w,DWLP_USER,lp);styleEditorPage(w);{static HFONT big=create_font(window_dpi(w),18);SendDlgItemMessageW(w,IDC_BUTTON_MATRIX,WM_SETFONT,reinterpret_cast<WPARAM>(big),FALSE);}
         SendDlgItemMessageW(w,IDC_COUNTDOWN_SECONDS,TBM_SETRANGE,TRUE,MAKELPARAM(1,90));gdi_engine::set_slider(GetDlgItem(w,IDC_COUNTDOWN_SECONDS),s->countdown);
         for(int id:{IDC_KEY_COMBO1,IDC_KEY_COMBO2,IDC_KEY_COMBO3}){addKey(w,id,0);for(unsigned k=4;k<=0x73;++k)addKey(w,id,k);for(unsigned k=0xE0;k<=0xE7;++k)addKey(w,id,k);select(w,id,0);}
         for(unsigned i=0;i<7;++i)SetWindowPos(GetDlgItem(w,IDC_BUTTON_DOT_BASE+i),HWND_TOP,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE);
+        for(int i=0;i<8;++i){auto h=gdi_engine::create_action_button(w,i<7?ButtonRow+i:ButtonUndo,i<7?L"":L"Deshacer");SendMessageW(h,WM_SETFONT,SendMessageW(w,WM_GETFONT,0,0),FALSE);ShowWindow(h,SW_SHOW);}
+        visible(w,IDC_BUTTON_SELECTED,false);visible(w,IDC_BUTTON_MATRIX,false);
         SetWindowSubclass(GetDlgItem(w,IDC_KEY_CAPTURE),captureProc,1,0);SendDlgItemMessageW(w,IDC_VALUE,EM_SETLIMITTEXT,48,0);buttonsEnabled(w,*s,false);categoryPopulate(w,*s,0);set(w,IDC_CONTEXT,L"Leyendo dispositivo...");PostMessageW(w,WM_COMMAND,MAKEWPARAM(IDC_READ,BN_CLICKED),0);return TRUE;
     }
     if(!s)return FALSE;if(msg==WM_CLOSE)return TRUE;
@@ -324,19 +331,40 @@ INT_PTR CALLBACK buttonDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     if(s->loaded&&id>=IDC_BUTTON_DOT_BASE&&id<IDC_BUTTON_DOT_BASE+7){s->selected=id-IDC_BUTTON_DOT_BASE;buttonPopulate(w,*s);return TRUE;}
     if(s->loaded&&id>=IDC_BUTTON_CATEGORY_BASE&&id<IDC_BUTTON_CATEGORY_BASE+9){categoryPopulate(w,*s,id-IDC_BUTTON_CATEGORY_BASE);return TRUE;}
     if(id==IDC_COUNTDOWN_APPLY&&s->loaded&&s->mode!=Mode::Bluetooth&&s->category==7){try{WaitCursor cursor;OperationLock lock;Hid h(s->mode);Protocol p(h);p.setCountdown(s->countdown);set(w,IDC_RESULT,L"Duración enviada: "+std::to_wstring(s->countdown)+L" s.");}catch(const std::exception& e){set(w,IDC_RESULT,L"ERROR: "+widen(e.what()));}return TRUE;}
-    if(id!=IDC_READ&&id!=IDC_APPLY&&id!=IDC_RESET_BUTTON&&id!=IDC_BUTTON_DISABLE)return FALSE;
+    if(id!=IDC_READ&&id!=IDC_APPLY&&id!=IDC_RESET_BUTTON&&id!=IDC_BUTTON_DISABLE&&id!=ButtonUndo)return FALSE;
     if(id!=IDC_READ&&!s->loaded)return TRUE;bool io=false;
     try{
-        if(id==IDC_READ){io=true;buttonsEnabled(w,*s,false);WaitCursor cursor;OperationLock lock;Hid h(s->mode);Protocol p(h);const auto d3=p.readBlock();s->profile=d3[8];const auto b=p.readStableButtons(s->profile);if(!b.consistent||p.readBlock()[8]!=s->profile)throw std::runtime_error("D0 inconsistente o perfil cambiado.");s->block=b.block;set(w,IDC_CONTEXT,editorContext(s->mode,d3));buttonsEnabled(w,*s,true);matrixPopulate(w,*s);buttonPopulate(w,*s);set(w,IDC_RESULT,L"");return TRUE;}
+        if(id==IDC_READ){io=true;buttonsEnabled(w,*s,false);WaitCursor cursor;OperationLock lock;Hid h(s->mode);Protocol p(h);const auto d3=p.readBlock();s->profile=d3[8];const auto b=p.readStableButtons(s->profile);if(!b.consistent||p.readBlock()[8]!=s->profile)throw std::runtime_error("D0 inconsistente o perfil cambiado.");s->block=b.block;s->undoRow=-1;set(w,IDC_CONTEXT,editorContext(s->mode,d3));buttonsEnabled(w,*s,true);matrixPopulate(w,*s);buttonPopulate(w,*s);set(w,IDC_RESULT,L"");return TRUE;}
+        if(id==ButtonUndo){if(s->undoRow<0)return TRUE;s->selected=static_cast<unsigned>(s->undoRow);}
+        const auto previous=selectedAction(*s);
         const auto slot=ApexButtonSlots[s->selected];if(!writableButtonSlot(slot))return TRUE;
-        const auto a=id==IDC_RESET_BUTTON?defaultButtonAction(slot):id==IDC_BUTTON_DISABLE?ButtonAction{}:draftAction(w,*s);
+        const auto a=id==ButtonUndo?s->undoAction:id==IDC_RESET_BUTTON?defaultButtonAction(slot):id==IDC_BUTTON_DISABLE?ButtonAction{}:draftAction(w,*s);
         auto expected=s->block;std::copy(a.begin(),a.end(),expected.begin()+4*slot);
         if(expected!=s->block&&!hasUsableLeftClick(expected)){set(w,IDC_RESULT,L"Conserva al menos un botón pulsable con clic izquierdo.");return TRUE;}
         if(slot>=14&&a[0]==9&&a[1]==2)throw std::runtime_error("La rueda no admite macros mientras se pulsa.");
         if(a[0]==0x0A&&s->mode==Mode::Bluetooth)throw std::runtime_error("Asignación no habilitada por BLE.");
         io=true;WaitCursor cursor;OperationLock lock;Hid h(s->mode);Protocol p(h);const bool changed=id==IDC_RESET_BUTTON?p.resetButton(s->profile,s->block,slot):p.applyButton(s->profile,s->block,slot,a);
-        s->block=expected;matrixPopulate(w,*s);buttonPopulate(w,*s);set(w,IDC_RESULT,changed?L"Asignación guardada.":L"Sin cambios.");return TRUE;
+        s->block=expected;if(changed){s->undoAction=previous;s->undoRow=validButtonAction(previous)?static_cast<int>(s->selected):-1;}matrixPopulate(w,*s);buttonPopulate(w,*s);set(w,IDC_RESULT,changed?L"Asignación guardada.":L"Sin cambios.");return TRUE;
     }catch(const std::exception& e){if(io)buttonsEnabled(w,*s,false);set(w,IDC_RESULT,L"ERROR: "+widen(e.what())+(io?L". Pulsa nuevamente la pestaña.":L""));return TRUE;}
+}
+// Lista de las siete asignaciones, con el cambio pendiente de la fila elegida.
+void refreshRows(HWND w,State& s){
+    bool dirty=false;
+    for(unsigned i=0;i<7;++i){
+        ButtonAction a{};std::copy_n(s.block.begin()+4*ApexButtonSlots[i],4,a.begin());
+        std::wstring text=std::wstring(buttonNames[i])+L"  —  "+(s.loaded?actionLabel(a):std::wstring(L"…"));
+        if(s.loaded&&i==s.selected)try{const auto d=draftAction(w,s);if(d!=a){dirty=true;text+=L"  →  "+actionLabel(d)+L" (sin guardar)";}}catch(const std::exception&){}
+        SetDlgItemTextW(w,ButtonRow+i,text.c_str());buttonPresentation(w,ButtonRow+i,i==s.selected);EnableWindow(GetDlgItem(w,ButtonRow+i),s.loaded);
+    }
+    EnableWindow(GetDlgItem(w,IDC_APPLY),dirty);EnableWindow(GetDlgItem(w,ButtonUndo),s.loaded&&s.undoRow>=0);
+}
+INT_PTR CALLBACK buttonDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
+    auto* s=reinterpret_cast<State*>(GetWindowLongPtrW(w,DWLP_USER));
+    if(s&&s->loaded&&msg==WM_COMMAND&&HIWORD(wp)==BN_CLICKED&&LOWORD(wp)>=ButtonRow&&LOWORD(wp)<ButtonRow+7){s->selected=LOWORD(wp)-ButtonRow;buttonPopulate(w,*s);refreshRows(w,*s);return TRUE;}
+    const auto result=buttonDialogCore(w,msg,wp,lp);
+    s=reinterpret_cast<State*>(GetWindowLongPtrW(w,DWLP_USER));
+    if(s&&(msg==WM_INITDIALOG||msg==WM_COMMAND||msg==CapturedKey))refreshRows(w,*s);
+    return result;
 }
 // Native controls represent the same ten D3 fields as the protocol.
 constexpr int generalIds[]={IDC_GEN_DEBOUNCE,IDC_GEN_SCROLL,IDC_GEN_RIPPLE,IDC_GEN_LOD,IDC_GEN_STRAIGHT,IDC_GEN_SLEEP_BT,IDC_GEN_SLEEP_RF,IDC_GEN_DOUBLE,IDC_GEN_BTNWHEEL};
@@ -445,7 +473,7 @@ INT_PTR CALLBACK generalDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         auto owner=GetAncestor(w,GA_ROOTOWNER);TargetState target{s->block[8],0};std::wstring path;ProfileBackup backup;
         if(id==IDC_PROFILE_COPY){if(DialogBoxParamW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(IDD_PROFILE_TARGET),owner,targetDialog,reinterpret_cast<LPARAM>(&target))!=IDOK)return TRUE;}
         else {path=backupPath(w,id==IDC_PROFILE_BACKUP);if(path.empty())return TRUE;if(id==IDC_PROFILE_RESTORE){std::ifstream f(std::filesystem::path(path),std::ios::binary);std::vector<std::uint8_t> data(5+8*3*64+MacroSlots*256);f.read(reinterpret_cast<char*>(data.data()),data.size());if(!f||f.peek()!=std::char_traits<char>::eof())throw std::runtime_error("Longitud AJB inválida.");backup=deserializeProfileBackup(data);}}
-        if(uiMessage(owner,id==IDC_PROFILE_BACKUP?L"Se seleccionarán temporalmente los ocho perfiles y se leerán 20 slots. Guarda los cambios pendientes antes de continuar.":id==IDC_PROFILE_COPY?L"Se copiarán parámetros, DPI y botones al destino. Los slots de macro son compartidos. No es una transacción atómica.":L"Se reemplazarán parámetros editables, DPI, botones y macros de los ocho perfiles. Los slots vacíos pueden borrarse. No es una transacción atómica; si falla, conserva el respaldo y revisa el estado. ¿Continuar?",L"Operación de perfiles",MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)!=IDYES)return TRUE;
+        if(id==IDC_PROFILE_RESTORE?!confirmRestore(owner,L"Restaurar respaldo",s->mode,L"Parámetros, DPI, botones y macros de los ocho perfiles. Los slots vacíos pueden borrarse.",L"El archivo de respaldo. Si la operación falla, revisa el estado del mouse."):uiMessage(owner,id==IDC_PROFILE_BACKUP?L"Se seleccionarán temporalmente los ocho perfiles y se leerán 20 slots. Guarda los cambios pendientes antes de continuar.":L"Se copiarán parámetros, DPI y botones al destino. Los slots de macro son compartidos. No es una transacción atómica.",L"Operación de perfiles",MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)!=IDYES)return TRUE;
         generalEnabled(w,*s,false);WaitCursor cursor;OperationLock lock;Hid h(s->mode);Protocol p(h);if(p.readBlock()[8]!=target.from)throw std::runtime_error("El perfil activo cambió; actualiza.");
         if(id==IDC_PROFILE_BACKUP){auto data=serializeProfileBackup(readProfileBackup(p));std::ofstream f(std::filesystem::path(path),std::ios::binary|std::ios::trunc);f.write(reinterpret_cast<const char*>(data.data()),data.size());if(!f)throw std::runtime_error("No se guardó el respaldo.");}
         else if(id==IDC_PROFILE_COPY)copyProfile(p,s->mode,target.from,target.to);else restoreProfileBackup(p,s->mode,backup);
@@ -454,7 +482,7 @@ INT_PTR CALLBACK generalDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     if(id==IDC_GEN_EXPORT||id==IDC_GEN_IMPORT){if(!s->loaded)return TRUE;try{auto path=parameterPath(w,id==IDC_GEN_EXPORT);if(path.empty())return TRUE;if(id==IDC_GEN_EXPORT){auto v=generalValues(w,*s);buildGeneralWrite(s->block,v);std::ofstream f(std::filesystem::path(path),std::ios::trunc);f<<"AJAPEX-PARAMETERS-1\n";for(auto n:v)f<<n<<'\n';if(!f)throw std::runtime_error("No se pudo exportar.");set(w,IDC_RESULT,L"Parámetros exportados. No incluye DPI, botones ni macros.");}else{std::ifstream f{std::filesystem::path(path)};std::string header;std::getline(f,header);if(header!="AJAPEX-PARAMETERS-1")throw std::runtime_error("Archivo de parámetros inválido.");GeneralValues v{};for(auto& n:v)if(!(f>>n))throw std::runtime_error("Archivo incompleto.");std::string extra;if(f>>extra)throw std::runtime_error("Datos adicionales inesperados.");v[1]=settingValue(s->block,Setting::Profile);if(uiMessage(GetAncestor(w,GA_ROOTOWNER),L"¿Aplicar los parámetros importados al perfil activo?",L"Importar parámetros",MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)==IDYES){stageParameters(w,*s,v);SendMessageW(w,WM_COMMAND,MAKEWPARAM(IDC_APPLY,BN_CLICKED),0);}}}catch(const std::exception& e){set(w,IDC_RESULT,L"ERROR: "+widen(e.what()));}return TRUE;}
     if(id==IDC_RESET_PARAMETERS){
         if(!s->loaded)return TRUE;
-        if(uiMessage(GetAncestor(w,GA_ROOTOWNER),L"¿Restaurar los parámetros del perfil activo?",L"Restaurar parámetros",MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)!=IDYES)return TRUE;
+        if(!confirmRestore(GetAncestor(w,GA_ROOTOWNER),L"Restaurar parámetros",s->mode,L"Los parámetros del perfil activo.",L"Perfil activo, frecuencia de sondeo, DPI y botones."))return TRUE;
         try{WaitCursor cursor;OperationLock lock;Hid h(s->mode);Protocol p(h);Block verified{};const bool changed=p.resetParameters(s->block,&verified);s->block=verified;generalPopulate(w,*s);set(w,IDC_RESULT,changed?L"Parámetros restaurados.":L"Sin cambios.");PostMessageW(GetAncestor(w,GA_ROOT),PageChanged,0,0);}catch(const std::exception& e){generalEnabled(w,*s,false);set(w,IDC_RESULT,L"ERROR: "+widen(e.what())+L". Pulsa nuevamente la pestaña.");}return TRUE;
     }
     if(id!=IDC_READ&&id!=IDC_APPLY)return FALSE;

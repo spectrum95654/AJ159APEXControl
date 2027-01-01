@@ -361,16 +361,19 @@ case WM_COMMAND:
 
     case FactoryReset:{
         const auto mode=selectedMode();
-        const wchar_t* transport=aj159apexcontrol::modeName(mode);
-        const std::wstring prompt=std::wstring(L"Transporte: ")+transport+L"\n\nSe perderán los ajustes personalizados del mouse y de sus ocho perfiles. La pantalla de la base se gestiona por separado.\n\n¿Restaurar configuración de fábrica?";
-        if(aj159apexcontrol::uiMessage(w,prompt.c_str(),L"Confirmar restauración de fábrica",MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)!=IDYES)return 0;
+        if(!aj159apexcontrol::confirmRestore(w,L"Restaurar de fábrica",mode,L"Todos los ajustes personalizados del mouse y sus ocho perfiles.",L"La pantalla de la base, que se gestiona por separado."))return 0;
         SendMessageW(combo,CB_SETCURSEL,static_cast<WPARAM>(-1),0);
         invalidateMousePages();
 
         const auto old=SetCursor(LoadCursorW(nullptr,IDC_WAIT));
-        try{show(aj159apexcontrol::restoreFactory(mode));if(aj159apexcontrol::supportsRate(mode))selectRate(1000);PostMessageW(w,Refresh,0,0);}
-        catch(const std::exception& e){show(L"ERROR: "+widen(e.what()));}
-        SetCursor(old);return 0;
+        try{
+            const auto done=aj159apexcontrol::restoreFactory(mode);show(done);if(aj159apexcontrol::supportsRate(mode))selectRate(1000);
+            SetCursor(old);aj159apexcontrol::uiMessage(w,done.c_str(),L"Restauración completada",MB_OK|MB_ICONINFORMATION);PostMessageW(w,Refresh,0,0);
+        }catch(const std::exception& e){
+            const auto error=widen(e.what());show(L"ERROR: "+error);SetCursor(old);
+            aj159apexcontrol::uiMessage(w,error.c_str(),L"No se completó la restauración",MB_OK|MB_ICONERROR);
+        }
+        return 0;
     }
     case Apply:{auto i=SendMessageW(combo,CB_GETCURSEL,0,0);if(i<0){show(L"Selecciona primero una frecuencia.");return 0;}wchar_t value[16]{};if(SendMessageW(combo,CB_GETLBTEXT,i,reinterpret_cast<LPARAM>(value))>0){const int hz=static_cast<int>(wcstol(value,nullptr,10));if(active&&aj159apexcontrol::supportsRate(*active,hz))perform(L"--set-rate",hz);}return 0;}
     }break;

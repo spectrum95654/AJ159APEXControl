@@ -1,3 +1,16 @@
+## v0.2.11 — diálogos de restauración
+
+- Fábrica, DPI, parámetros y respaldo muestran la conexión en uso, qué se restaura y qué se conserva.
+- Aviso final o de error en la restauración de fábrica.
+- Sin compilar ni probar.
+
+## v0.2.10 — botones y diálogos
+
+- Lista de las siete asignaciones, cambios pendientes y deshacer.
+- Captura de más teclas y modificadores como casillas.
+- Diálogos con botones descriptivos y una frase por línea.
+- Sin compilar ni probar.
+
 ## v0.2.9 — instalador renovado
 
 - Instalador modular (`installer/setup/`) con cabecera propia, tema claro/oscuro, créditos, barra de progreso y registro de operaciones.
