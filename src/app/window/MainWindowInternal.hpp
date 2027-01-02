@@ -15,6 +15,7 @@
 #include "GDITheme.hpp"
 #include "ui/AppPalette.h"
 #include "GDIAction.hpp"
+#include "GDIControls.hpp"
 #include "GDIDropdown.hpp"
 #include "GDIScrollBar.hpp"
 #include "GDIList.hpp"
@@ -52,8 +53,9 @@ inline HWND combo = nullptr, connection = nullptr, batteryLabel = nullptr, dpiLa
             lodLabel = nullptr;
 inline constexpr int CompactWidth = 800, SidebarWidth = 132, ClientHeight = 480;
 inline constexpr int NavBase = 150, ThemeButton = 156, ProfileBox = 157, PageHint = 158,
-                     ScrollId = 160,
-                     DeviceGroup = 170, PerformanceGroup = 171;
+                     ScrollId = 160;
+// Orden visual del menú -> índice de página.
+inline constexpr int navOrder[] = {0, 3, 4, 1, 2};
 using namespace gdi_engine;
 using aj159apexcontrol::EditorPage;
 inline WindowHeader header;
@@ -83,7 +85,8 @@ void infoIcon(HDC dc, RECT r, COLORREF ink, COLORREF paper, void*);
 inline constexpr const wchar_t* navNames[] = {L"Botones", L"DPI", L"Parámetros", L"Macros", L"TFT"};
 inline constexpr Glyph navGlyphs[] = {Glyph::Mouse, Glyph::Gauge, Glyph::Wrench, Glyph::Report,
                                       Glyph::Monitor};
-ActionPresentation navPresentation(int page);
+bool createNavigation(HWND w);
+void selectNavigation(HWND w);
 inline HDEVNOTIFY notifications = nullptr;
 inline std::optional<Mode> active;
 inline constexpr UINT Refresh = WM_APP + 1, Startup = WM_APP + 2;

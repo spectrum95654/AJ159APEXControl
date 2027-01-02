@@ -20,8 +20,7 @@ void updatePage(HWND w) {
                                    : aj159apexcontrol::Editor::General);
         pageScroll.set_position(0);
     }
-    for (int i = 0; i < 5; ++i)
-        set_action_presentation(GetDlgItem(w, NavBase + i), navPresentation(i));
+    selectNavigation(w);
     if (currentPage < 5) {
         SetWindowTextW(pageHint, !available ? (currentPage == 4
                                                    ? L"Conecta la base TFT por USB."

@@ -1,3 +1,7 @@
+## v0.2.15 — navegación de GDIEngine
+
+- El menú lateral usa `create_navigation`.
+
 ## v0.2.14 — menú lateral
 
 - Navegación lateral agrupada en lugar de las pestañas superiores; ventana de 800 px de ancho.

@@ -11,6 +11,10 @@ LRESULT onCommand(HWND w, UINT m, WPARAM wp, LPARAM lp) {
     if (LOWORD(wp) == Rate && HIWORD(wp) == CBN_SELCHANGE) {
         return onRateChanged(w);
     }
+    if (LOWORD(wp) == NavBase && HIWORD(wp) == GDI_ENGINE_SEGMENT_CHANGED) {
+        const int slot = segmented_selection(GetDlgItem(w, NavBase));
+        return slot >= 0 && slot < 5 ? onNavigate(w, NavBase + navOrder[slot]) : 0;
+    }
     if (HIWORD(wp) != BN_CLICKED)
         return DefWindowProcW(w, m, wp, lp);
     {
@@ -20,9 +24,6 @@ LRESULT onCommand(HWND w, UINT m, WPARAM wp, LPARAM lp) {
                 WritePrivateProfileStringW(L"UI", L"Dark", dark ? L"1" : L"0",
                                            settingsPath.c_str());
             return 0;
-        }
-        if (id >= NavBase && id < NavBase + 5) {
-            return onNavigate(w, id);
         }
         if (id == Credits) {
             return showCredits();
@@ -66,6 +67,7 @@ LRESULT onCommand(HWND w, UINT m, WPARAM wp, LPARAM lp) {
 LRESULT onNavigate(HWND w, int id) {
     if (tftBusy()) {
         MessageBeep(MB_ICONWARNING);
+        selectNavigation(w);
         return 0;
     }
     notice.close();

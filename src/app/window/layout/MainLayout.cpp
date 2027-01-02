@@ -25,8 +25,7 @@ void layout(HWND w) {
         place(metricsWindow, left, 0, std::max(1, right - left), px(header_height));
     }
     if (loading) {
-        for (int i = 0; i < 5; ++i)
-            showControl(w, NavBase + i, false);
+        showControl(w, NavBase, false);
         for (int id :
              {TransportLabel, ModeBox, RefreshButton, RateLabel, Rate, Apply, ProfileBox, PageHint})
             showControl(w, id, false);
@@ -38,32 +37,15 @@ void layout(HWND w) {
         InvalidateRect(w, nullptr, FALSE);
         return;
     }
-    for (int i = 0; i < 5; ++i)
-        showControl(w, NavBase + i, true);
+    showControl(w, NavBase, true);
     const int top = px(header_height) + px(4);
     for (int id : {TransportLabel, ModeBox, RefreshButton})
         showControl(w, id, false);
     for (auto h : {connection, batteryLabel, dpiLabel, lodLabel})
         ShowWindow(h, SW_HIDE);
-    // Menú lateral por grupos; el contenido ocupa el resto de la ventana.
-    if (!GetDlgItem(w, DeviceGroup)) {
-        control(w, L"STATIC", L"Dispositivo", SS_LEFT, 0, 0, 1, 1, DeviceGroup);
-        control(w, L"STATIC", L"Rendimiento", SS_LEFT, 0, 0, 1, 1, PerformanceGroup);
-    }
-    const int navW = px(SidebarWidth), navH = px(34), gap = px(4);
-    int navY = top + px(4);
-    auto group = [&](int label, std::initializer_list<int> items) {
-        pos(label, margin + px(4), navY, navW - px(4), px(20));
-        showControl(w, label, true);
-        navY += px(22);
-        for (int page : items) {
-            pos(NavBase + page, margin, navY, navW, navH);
-            navY += navH + gap;
-        }
-        navY += px(10);
-    };
-    group(DeviceGroup, {0, 3, 4});
-    group(PerformanceGroup, {1, 2});
+    // Menú lateral; el contenido ocupa el resto de la ventana.
+    const int navW = px(SidebarWidth);
+    pos(NavBase, margin, top + px(4), navW, px(5 * 40));
     const int left = margin + navW + px(8), content = W - left - margin;
     const int y = top;
     const bool general = currentPage == 2, rate = active && aj159apexcontrol::supportsRate(*active);

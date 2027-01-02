@@ -38,13 +38,8 @@ LRESULT onCreate(HWND w) {
         SendMessageW(profileBox, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(name.c_str()));
     }
     EnableWindow(profileBox, FALSE);
-    for (int i = 0; i < 5; ++i) {
-        auto h = create_action_button(w, NavBase + i, navNames[i], navPresentation(i));
-        if (!h)
-            return -1;
-        if (uiFont)
-            SendMessageW(h, WM_SETFONT, reinterpret_cast<WPARAM>(uiFont), FALSE);
-    }
+    if (!createNavigation(w))
+        return -1;
     WNDCLASSW vc{};
     vc.lpfnWndProc = viewportProc;
     vc.hInstance = GetModuleHandleW(nullptr);
