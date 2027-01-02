@@ -14,7 +14,7 @@ void paintCards(HWND h, HDC dc) {
                 scale(16, dpi), t.background, t.border);
     };
     if (GetDlgItem(h, IDC_GEN_DEBOUNCE)) {
-        const int g = (std::clamp)((H - 328) / 5, 0, 14);
+        const int g = (std::clamp)((H - 328) / 5, 0, 28);
         card(0, 30, 620, 186 + 3 * g);
         card(0, 194 + 4 * g, 620, 258 + 4 * g);
         card(0, 266 + 5 * g, 620, 328 + 5 * g);

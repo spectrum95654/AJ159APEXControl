@@ -1,3 +1,8 @@
+## v0.2.16 — altura de las secciones
+
+- Botones, DPI y Parámetros ocupan el alto de la ventana.
+- Marcadores del mouse recortados en círculo.
+
 ## v0.2.15 — navegación de GDIEngine
 
 - El menú lateral usa `create_navigation`.

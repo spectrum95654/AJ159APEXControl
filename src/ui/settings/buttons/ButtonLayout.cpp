@@ -1,4 +1,5 @@
 #include "../SettingsInternal.hpp"
+#include "GDIWindowLayout.hpp"
 
 namespace aj159apexcontrol::settings {
 
@@ -30,7 +31,7 @@ void buttonLayout(HWND w, const State& s) {
     const int bottom = keyboard ? 382 : tft ? 352 : 322;
     RECT root{};
     GetClientRect(GetAncestor(w, GA_ROOT), &root);
-    const int available = MulDiv(root.bottom, 96, dpi) - 86;
+    const int available = MulDiv(root.bottom, 96, dpi) - gdi_engine::header_height - 10;
     const int extra = (std::clamp)(available - bottom, 0, 120), mouseW = 165 + extra / 2,
               mouseH = 222 + extra;
     const int panelX = mouseW + 19, panelW = 620 - panelX;
@@ -38,12 +39,13 @@ void buttonLayout(HWND w, const State& s) {
                  SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
     pos(IDC_FACTORY_RESET, 0, 0, 26, 24);
     pos(IDC_BUTTON_MOUSE, 0, 30, mouseW, mouseH);
-    const int top = 30 + extra / 2, quarter = (panelW - 18) / 4;
+    // Las filas crecen con el alto disponible, igual que el dibujo.
+    const int step = 26 + extra / 9, rowH = 24 + extra / 14, quarter = (panelW - 18) / 4;
     for (int i = 0; i < 7; ++i)
-        pos(ButtonRow + i, panelX, top + i * 26, panelW, 24);
+        pos(ButtonRow + i, panelX, 30 + i * step, panelW, rowH);
     const int actions[] = {IDC_BUTTON_DISABLE, IDC_RESET_BUTTON, ButtonUndo, IDC_APPLY};
     for (int i = 0; i < 4; ++i)
-        pos(actions[i], panelX + i * (quarter + 6), top + 186, quarter, 24);
+        pos(actions[i], panelX + i * (quarter + 6), 34 + 7 * step, quarter, 24);
     // Posiciones en las coordenadas de referencia del dibujo (404 x 761).
     constexpr int dots[][2] = {{95, 170},  {310, 170}, {202, 150}, {-45, 290},
                                {-45, 408}, {202, 55},  {202, 255}};
@@ -51,6 +53,14 @@ void buttonLayout(HWND w, const State& s) {
     for (unsigned i = 0; i < 7; ++i)
         pos(IDC_BUTTON_DOT_BASE + i, (std::max)(0, ox + dots[i][0] * mouseH / 761 - 10),
             30 + dots[i][1] * mouseH / 761 - 10, 20, 20);
+    // Recorte circular: sin él, las esquinas del botón tapan el dibujo con el color del fondo.
+    for (unsigned i = 0; i < 7; ++i) {
+        if (auto dot = GetDlgItem(w, IDC_BUTTON_DOT_BASE + i)) {
+            const int d = px(20) + 1;
+            SetWindowRgn(dot, CreateEllipticRgn(0, 0, d, d), TRUE);
+        }
+    }
+    InvalidateRect(GetDlgItem(w, IDC_BUTTON_MOUSE), nullptr, TRUE);
     constexpr int chip[] = {62, 66, 86, 66, 52, 66, 80, 52, 58};
     for (unsigned i = 0, left = 0; i < 9; left += chip[i] + 4, ++i)
         pos(IDC_BUTTON_CATEGORY_BASE + i, static_cast<int>(left), 258 + extra, chip[i], 24);

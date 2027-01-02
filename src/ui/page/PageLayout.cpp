@@ -77,7 +77,7 @@ void layoutEditorPage(HWND page, int availableHeight) {
         if (previousThumb.bottom != px(height - 192) || previousThumb.right != px(330))
             PostMessageW(page, PageTftLayout, 0, 0);
     } else if (GetDlgItem(page, IDC_DPI_LIMIT)) {
-        const int step = 30 + (std::clamp)((availableHeight - 294) / 7, 0, 14);
+        const int step = 30 + (std::clamp)((availableHeight - 294) / 7, 0, 30);
         size(294 + 7 * (step - 30));
         p(IDC_RESET_DPI, 0, 0, 26);
         p(IDC_DPI_LIMIT_LABEL, 34, 0, 80);
@@ -97,7 +97,7 @@ void layoutEditorPage(HWND page, int availableHeight) {
         }
     } else if (GetDlgItem(page, IDC_GEN_DEBOUNCE)) {
         // Tres tarjetas; las medidas deben coincidir con paintCards().
-        const int g = (std::clamp)((availableHeight - 328) / 5, 0, 14);
+        const int g = (std::clamp)((availableHeight - 328) / 5, 0, 28);
         size(328 + 5 * g);
         p(IDC_RESET_PARAMETERS, 0, 0, 26);
         static HFONT title = CreateFontW(-px(13), 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0,
