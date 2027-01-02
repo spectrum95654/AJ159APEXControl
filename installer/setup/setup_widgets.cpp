@@ -1,9 +1,8 @@
 #include "setup_internal.hpp"
 
-
 namespace setup_app {
 
-std::wstring error_text(const char *s) {
+std::wstring error_text(const char* s) {
     for (UINT page : {CP_UTF8, CP_ACP}) {
         const DWORD flags = page == CP_UTF8 ? MB_ERR_INVALID_CHARS : 0;
         const int n = MultiByteToWideChar(page, flags, s, -1, nullptr, 0);
@@ -18,7 +17,7 @@ std::wstring error_text(const char *s) {
     return L"Error sin descripción";
 }
 
-void error(HWND h, const char *s) {
+void error(HWND h, const char* s) {
     auto message = L"No se completó la operación.\n" + error_text(s) +
                    L"\nPuede volver a ejecutar el instalador. Las preferencias se conservan.";
     gdi_engine::DialogConfig dialog;
@@ -26,7 +25,8 @@ void error(HWND h, const char *s) {
     dialog.message = message.c_str();
     dialog.kind = gdi_engine::DialogKind::Error;
     dialog.accept = L"Aceptar";
-    auto dialog_result = h && IsWindow(h) ? gdi_engine::show_dialog(h, dialog) : gdi_engine::DialogResult::Failed;
+    auto dialog_result =
+        h && IsWindow(h) ? gdi_engine::show_dialog(h, dialog) : gdi_engine::DialogResult::Failed;
     if (dialog_result == gdi_engine::DialogResult::Failed)
         dialog_result = gdi_engine::show_standalone_dialog(dialog);
     if (dialog_result == gdi_engine::DialogResult::Failed) {
@@ -35,11 +35,12 @@ void error(HWND h, const char *s) {
     }
 }
 
-HWND ctl(HWND h, const wchar_t *c, const wchar_t *t, DWORD style, int x, int y, int w, int z, int id) {
+HWND ctl(HWND h, const wchar_t* c, const wchar_t* t, DWORD style, int x, int y, int w, int z,
+         int id) {
     auto v = CreateWindowW(
-        c, t, WS_CHILD | WS_VISIBLE | style, rounded_checkbox::scale(h, x), rounded_checkbox::scale(h, y),
-        rounded_checkbox::scale(h, w), rounded_checkbox::scale(h, z), h,
-        reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), GetModuleHandleW(nullptr), nullptr);
+        c, t, WS_CHILD | WS_VISIBLE | style, rounded_checkbox::scale(h, x),
+        rounded_checkbox::scale(h, y), rounded_checkbox::scale(h, w), rounded_checkbox::scale(h, z),
+        h, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), GetModuleHandleW(nullptr), nullptr);
     win(v != nullptr, "Crear control");
     SendMessageW(v, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
     if (lstrcmpiW(c, L"BUTTON") == 0 && (style & BS_TYPEMASK) == BS_AUTOCHECKBOX)
@@ -47,14 +48,14 @@ HWND ctl(HWND h, const wchar_t *c, const wchar_t *t, DWORD style, int x, int y, 
     return v;
 }
 
-bool read_log(void *, int row, gdi_engine::LogRecord &rec) noexcept {
+bool read_log(void*, int row, gdi_engine::LogRecord& rec) noexcept {
     if (row < 0 || static_cast<size_t>(row) >= records.size())
         return false;
     rec = records[row];
     return true;
 }
 
-void log(gdi_engine::LogSeverity severity, const wchar_t *text) {
+void log(gdi_engine::LogSeverity severity, const wchar_t* text) {
     gdi_engine::LogRecord r;
     r.severity = severity;
     SYSTEMTIME now{};
@@ -66,8 +67,8 @@ void log(gdi_engine::LogSeverity severity, const wchar_t *text) {
         gdi_engine::log_view_refresh(log_view, static_cast<int>(records.size()));
 }
 
-HWND action(HWND h, int id, const wchar_t *label, gdi_engine::Action glyph, gdi_engine::ActionRole role,
-            int x, int w) {
+HWND action(HWND h, int id, const wchar_t* label, gdi_engine::Action glyph,
+            gdi_engine::ActionRole role, int x, int w) {
     gdi_engine::ActionPresentation p;
     p.glyph = glyph;
     p.role = role;

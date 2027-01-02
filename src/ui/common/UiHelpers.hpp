@@ -34,13 +34,13 @@
 #include <set>
 
 namespace aj159apexcontrol::uicommon {
-void set(HWND w,int id,const std::wstring& s);
-std::wstring text(HWND w,int id);
-unsigned number(const std::wstring& s,unsigned max);
-unsigned selection(HWND w,int id,unsigned count);
-void items(HWND w,int id,unsigned count);
-void error(HWND w,const std::exception& e);
-bool confirm(HWND w,const wchar_t* msg);
+void set(HWND w, int id, const std::wstring& s);
+std::wstring text(HWND w, int id);
+unsigned number(const std::wstring& s, unsigned max);
+unsigned selection(HWND w, int id, unsigned count);
+void items(HWND w, int id, unsigned count);
+void error(HWND w, const std::exception& e);
+bool confirm(HWND w, const wchar_t* msg);
 std::wstring libraryFolder(const wchar_t* ext);
-std::wstring filePath(HWND w,bool save,const wchar_t* filter,const wchar_t* ext);
+std::wstring filePath(HWND w, bool save, const wchar_t* filter, const wchar_t* ext);
 }

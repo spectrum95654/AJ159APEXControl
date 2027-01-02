@@ -44,7 +44,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
             win(temporary_uninstaller(self()), "Ruta desinstalador temporal");
             Handle previous{OpenProcess(SYNCHRONIZE, FALSE, parent)};
             if (previous.h)
-                win(WaitForSingleObject(previous.h, 10000) == WAIT_OBJECT_0, "Cerrar instalador anterior");
+                win(WaitForSingleObject(previous.h, 10000) == WAIT_OBJECT_0,
+                    "Cerrar instalador anterior");
             removing = true;
         } else
             win(argc == 1, "Argumentos invalidos");
@@ -63,20 +64,21 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
         wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
         win(RegisterClassW(&wc) != 0, "Ventana instalador");
         // Siempre centrado en el área de trabajo del monitor donde está el cursor.
-        const int width = MulDiv(720, GetDpiForSystem(), 96), height = MulDiv(466, GetDpiForSystem(), 96);
+        const int width = MulDiv(720, GetDpiForSystem(), 96),
+                  height = MulDiv(466, GetDpiForSystem(), 96);
         POINT cursor{};
         GetCursorPos(&cursor);
         MONITORINFO monitor{};
         monitor.cbSize = sizeof(monitor);
         win(GetMonitorInfoW(MonitorFromPoint(cursor, MONITOR_DEFAULTTOPRIMARY), &monitor) != FALSE,
             "Información del monitor");
-        const RECT &work = monitor.rcWork;
+        const RECT& work = monitor.rcWork;
         const int left = work.left + (work.right - work.left - width) / 2;
         const int top = work.top + (work.bottom - work.top - height) / 2;
         auto h = CreateWindowW(wc.lpszClassName,
                                removing ? L"Desinstalar AjazzControl" : L"Instalar AjazzControl",
-                               WS_POPUP | WS_BORDER | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN, left,
-                               top, width, height, nullptr, nullptr, inst, nullptr);
+                               WS_POPUP | WS_BORDER | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN,
+                               left, top, width, height, nullptr, nullptr, inst, nullptr);
         if (!h && owns_font) {
             DeleteObject(font);
             font = nullptr;
@@ -89,8 +91,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
         for (;;) {
             HANDLE handle = operation.joinable() ? operation.native_handle() : nullptr;
             DWORD count = handle ? 1u : 0u;
-            auto wait = MsgWaitForMultipleObjectsEx(count, handle ? &handle : nullptr, INFINITE, QS_ALLINPUT,
-                                                    MWMO_INPUTAVAILABLE);
+            auto wait = MsgWaitForMultipleObjectsEx(count, handle ? &handle : nullptr, INFINITE,
+                                                    QS_ALLINPUT, MWMO_INPUTAVAILABLE);
             if (count && wait == WAIT_OBJECT_0) {
                 operation.join();
                 MSG stage_msg{};
@@ -99,11 +101,13 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
                 if (operation_ok) {
                     SendMessageW(progress, PBM_SETPOS, 100, 0);
                     log(gdi_engine::LogSeverity::Success,
-                        operation_remove ? L"Desinstalación completada. Las preferencias se conservan."
-                                         : L"Instalación / actualización completada.");
+                        operation_remove
+                            ? L"Desinstalación completada. Las preferencias se conservan."
+                            : L"Instalación / actualización completada.");
                     result = 0;
                 } else {
-                    log(gdi_engine::LogSeverity::Error, error_text(operation_error.c_str()).c_str());
+                    log(gdi_engine::LogSeverity::Error,
+                        error_text(operation_error.c_str()).c_str());
                 }
                 enabled(true);
                 if (removing && operation_ok)
@@ -143,7 +147,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int) {
             }
         }
         return result;
-    } catch (const std::exception &e) {
+    } catch (const std::exception& e) {
         error(nullptr, e.what());
         return 2;
     }

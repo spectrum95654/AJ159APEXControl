@@ -1,51 +1,94 @@
 #include "MacroCodecInternal.hpp"
 
-
 namespace aj159apexcontrol::macro_codec {
 
-void check(Block& b){unsigned sum=0;for(unsigned i=0;i<7;++i)sum+=b[i];b[7]=static_cast<std::uint8_t>(255-(sum&255));}
+void check(Block& b) {
+    unsigned sum = 0;
+    for (unsigned i = 0; i < 7; ++i)
+        sum += b[i];
+    b[7] = static_cast<std::uint8_t>(255 - (sum & 255));
+}
 
-bool key(unsigned k){return (k>=4&&k<=239)||(k>=240&&k<=244);}
+bool key(unsigned k) {
+    return (k >= 4 && k <= 239) || (k >= 240 && k <= 244);
+}
 
-void slotCheck(unsigned slot){if(slot>=MacroSlots)throw std::runtime_error("Slot macro: 0–19.");}
+void slotCheck(unsigned slot) {
+    if (slot >= MacroSlots)
+        throw std::runtime_error("Slot macro: 0–19.");
+}
 
 }
 
 namespace aj159apexcontrol {
 using namespace macro_codec;
 
-MacroBytes encodeMacro(const MacroDraft& draft){
-    if(draft.repeats>65535)throw std::runtime_error("Repeticiones fuera de rango.");
-    MacroBytes raw{};raw[0]=static_cast<std::uint8_t>(draft.repeats);raw[1]=static_cast<std::uint8_t>(draft.repeats>>8);unsigned pos=2;
-    for(auto e:draft.events){
-        const bool move=e.code==0xF9;
-        if((!move&&!key(e.code))||e.delay>65535||(move?(e.down||e.dx< -128||e.dx>127||e.dy< -128||e.dy>127):(e.dx||e.dy)))throw std::runtime_error("Evento macro inválido.");
+MacroBytes encodeMacro(const MacroDraft& draft) {
+    if (draft.repeats > 65535)
+        throw std::runtime_error("Repeticiones fuera de rango.");
+    MacroBytes raw{};
+    raw[0] = static_cast<std::uint8_t>(draft.repeats);
+    raw[1] = static_cast<std::uint8_t>(draft.repeats >> 8);
+    unsigned pos = 2;
+    for (auto e : draft.events) {
+        const bool move = e.code == 0xF9;
+        if ((!move && !key(e.code)) || e.delay > 65535 ||
+            (move ? (e.down || e.dx < -128 || e.dx > 127 || e.dy < -128 || e.dy > 127)
+                  : (e.dx || e.dy)))
+            throw std::runtime_error("Evento macro inválido.");
         // Official F9 compact delay disagrees between encoder and decoder; use extended only.
-        const bool shortDelay=!move&&e.delay>0&&e.delay<=127;
-        if(pos+(move?6:shortDelay?2:4)>252)throw std::runtime_error("Macro demasiado larga; máximo 252 bytes usados (más terminador).");
-        raw[pos++]=static_cast<std::uint8_t>(e.code);raw[pos++]=static_cast<std::uint8_t>((e.down?128:0)|(shortDelay?e.delay:0));
-        if(move){raw[pos++]=static_cast<std::uint8_t>(e.dx);raw[pos++]=static_cast<std::uint8_t>(e.dy);}
-        if(!shortDelay){raw[pos++]=static_cast<std::uint8_t>(e.delay);raw[pos++]=static_cast<std::uint8_t>(e.delay>>8);}
+        const bool shortDelay = !move && e.delay > 0 && e.delay <= 127;
+        if (pos + (move ? 6 : shortDelay ? 2 : 4) > 252)
+            throw std::runtime_error(
+                "Macro demasiado larga; máximo 252 bytes usados (más terminador).");
+        raw[pos++] = static_cast<std::uint8_t>(e.code);
+        raw[pos++] = static_cast<std::uint8_t>((e.down ? 128 : 0) | (shortDelay ? e.delay : 0));
+        if (move) {
+            raw[pos++] = static_cast<std::uint8_t>(e.dx);
+            raw[pos++] = static_cast<std::uint8_t>(e.dy);
+        }
+        if (!shortDelay) {
+            raw[pos++] = static_cast<std::uint8_t>(e.delay);
+            raw[pos++] = static_cast<std::uint8_t>(e.delay >> 8);
+        }
     }
     return raw;
 }
 
-MacroDraft decodeMacro(const MacroBytes& raw){
-    MacroDraft d;d.repeats=unsigned(raw[0])|(unsigned(raw[1])<<8);unsigned pos=2;
-    while(pos+4<=raw.size()){
-        if(std::all_of(raw.begin()+pos,raw.end(),[](auto b){return b==0;}))return d;
-        const auto code=raw[pos++],flags=raw[pos++];
-        if(code==0xF9){
-            if(flags||pos+4>252)throw std::runtime_error("F9 compacto o truncado: formato ambiguo; se conserva sin modificar.");
-            const auto signedByte=[](unsigned v){return v<128?int(v):int(v)-256;};
-            const int dx=signedByte(raw[pos++]),dy=signedByte(raw[pos++]);
-            const unsigned delay=unsigned(raw[pos])|(unsigned(raw[pos+1])<<8);pos+=2;
-            d.events.push_back({code,false,delay,dx,dy});continue;
+MacroDraft decodeMacro(const MacroBytes& raw) {
+    MacroDraft d;
+    d.repeats = unsigned(raw[0]) | (unsigned(raw[1]) << 8);
+    unsigned pos = 2;
+    while (pos + 4 <= raw.size()) {
+        if (std::all_of(raw.begin() + pos, raw.end(), [](auto b) {
+                return b == 0;
+            }))
+            return d;
+        const auto code = raw[pos++], flags = raw[pos++];
+        if (code == 0xF9) {
+            if (flags || pos + 4 > 252)
+                throw std::runtime_error(
+                    "F9 compacto o truncado: formato ambiguo; se conserva sin modificar.");
+            const auto signedByte = [](unsigned v) {
+                return v < 128 ? int(v) : int(v) - 256;
+            };
+            const int dx = signedByte(raw[pos++]), dy = signedByte(raw[pos++]);
+            const unsigned delay = unsigned(raw[pos]) | (unsigned(raw[pos + 1]) << 8);
+            pos += 2;
+            d.events.push_back({code, false, delay, dx, dy});
+            continue;
         }
-        if(!key(code))throw std::runtime_error("Macro existente con evento no soportado; se conserva sin modificar.");
-        unsigned delay=flags&127;
-        if(!delay){if(pos+2>252)throw std::runtime_error("Macro truncada.");delay=unsigned(raw[pos])|(unsigned(raw[pos+1])<<8);pos+=2;}
-        d.events.push_back({code,(flags&128)!=0,delay});
+        if (!key(code))
+            throw std::runtime_error(
+                "Macro existente con evento no soportado; se conserva sin modificar.");
+        unsigned delay = flags & 127;
+        if (!delay) {
+            if (pos + 2 > 252)
+                throw std::runtime_error("Macro truncada.");
+            delay = unsigned(raw[pos]) | (unsigned(raw[pos + 1]) << 8);
+            pos += 2;
+        }
+        d.events.push_back({code, (flags & 128) != 0, delay});
     }
     throw std::runtime_error("Macro sin terminador válido.");
 }

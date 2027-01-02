@@ -9,6 +9,6 @@ namespace aj159apexcontrol::protocol_detail {
 void checksum(Block& b);
 std::uint8_t encode(int hz);
 bool supportedKey(unsigned k);
-bool dataEqual(const Block& a,const Block& b);
-bool dpiEqual(const Block& a,const Block& b);
+bool dataEqual(const Block& a, const Block& b);
+bool dpiEqual(const Block& a, const Block& b);
 }

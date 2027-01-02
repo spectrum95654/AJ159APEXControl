@@ -36,24 +36,54 @@
 
 namespace aj159apexcontrol::macro {
 using namespace uicommon;
-struct MacroState{Mode mode;MacroBytes snapshot{};unsigned slot=0;bool loaded=false;std::vector<MacroEvent> rows;};
-void macroEnabled(HWND w,MacroState& s,bool loaded);
+
+struct MacroState {
+    Mode mode;
+    MacroBytes snapshot{};
+    unsigned slot = 0;
+    bool loaded = false;
+    std::vector<MacroEvent> rows;
+};
+
+void macroEnabled(HWND w, MacroState& s, bool loaded);
 std::wstring macroText(const MacroDraft& d);
 int signedNumber(const std::wstring& value);
-MacroDraft parseMacroText(HWND w,const std::wstring& input);
+MacroDraft parseMacroText(HWND w, const std::wstring& input);
 MacroDraft draftMacro(HWND w);
-struct ClipboardClose {~ClipboardClose(){CloseClipboard();}};
+
+struct ClipboardClose {
+    ~ClipboardClose() {
+        CloseClipboard();
+    }
+};
+
 std::wstring macroClipboardRead(HWND w);
-void macroClipboardWrite(HWND w,const std::wstring& value);
-void macroGridText(void* context,int row,int col,wchar_t* b,int cap) noexcept;
-void macroRows(HWND w,const MacroDraft& d);
-bool macroGridEdit(void* context,int row,int col,const wchar_t* value) noexcept;
-gdi_engine::GridEditSpec macroGridSpec(void* context,int row,int col) noexcept;
-bool createMacroGrid(HWND w,MacroState& s);
-struct RecordState {MacroDraft draft; std::set<unsigned> held; ULONGLONG last=0; bool full=false;};
-unsigned recordHid(WPARAM key,LPARAM flags);
-void recordEvent(HWND control,RecordState& s,unsigned code,bool down);
-LRESULT CALLBACK recordProc(HWND h,UINT m,WPARAM wp,LPARAM lp,UINT_PTR id,DWORD_PTR ref);
-INT_PTR CALLBACK recordDialog(HWND w,UINT m,WPARAM wp,LPARAM lp);
-INT_PTR CALLBACK macroDialog(HWND w,UINT msg,WPARAM wp,LPARAM lp);
+void macroClipboardWrite(HWND w, const std::wstring& value);
+void macroGridText(void* context, int row, int col, wchar_t* b, int cap) noexcept;
+void macroRows(HWND w, const MacroDraft& d);
+bool macroGridEdit(void* context, int row, int col, const wchar_t* value) noexcept;
+gdi_engine::GridEditSpec macroGridSpec(void* context, int row, int col) noexcept;
+bool createMacroGrid(HWND w, MacroState& s);
+
+struct RecordState {
+    MacroDraft draft;
+    std::set<unsigned> held;
+    ULONGLONG last = 0;
+    bool full = false;
+};
+
+unsigned recordHid(WPARAM key, LPARAM flags);
+void recordEvent(HWND control, RecordState& s, unsigned code, bool down);
+LRESULT CALLBACK recordProc(HWND h, UINT m, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR ref);
+INT_PTR CALLBACK recordDialog(HWND w, UINT m, WPARAM wp, LPARAM lp);
+INT_PTR CALLBACK macroDialog(HWND w, UINT msg, WPARAM wp, LPARAM lp);
+
+// Acciones de MacroDialog.cpp
+INT_PTR onMacroInit(HWND w, LPARAM lp);
+INT_PTR readMacroSlot(HWND w, MacroState* s);
+INT_PTR applyMacroSlot(HWND w, MacroState* s);
+INT_PTR eraseMacroSlot(HWND w, MacroState* s);
+INT_PTR recordMacro(HWND w);
+INT_PTR editMacroEvents(HWND w, int id);
+
 }

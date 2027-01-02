@@ -88,6 +88,11 @@ if(WIN32)
     src/app/window/Commands.cpp
     src/app/window/Gui.cpp
     src/app/window/Theme.cpp
+    src/app/window/handlers/CommandHandlers.cpp
+    src/app/window/handlers/CreditsPanel.cpp
+    src/app/window/handlers/PaintHandlers.cpp
+    src/app/window/handlers/StartupHandlers.cpp
+    src/app/window/handlers/StatusHandlers.cpp
     src/app/window/WindowProc.cpp
     src/app/window/layout/Branding.cpp
     src/app/window/layout/Controls.cpp
@@ -105,6 +110,7 @@ if(WIN32)
     src/ui/common/DialogValues.cpp
     src/ui/common/FileDialogs.cpp
     src/ui/macro/MacroDialog.cpp
+    src/ui/macro/actions/MacroActions.cpp
     src/ui/macro/MacroPage.cpp
     src/ui/macro/grid/MacroGridCreate.cpp
     src/ui/macro/grid/MacroGridData.cpp
@@ -121,6 +127,7 @@ if(WIN32)
     src/ui/settings/SettingsHelpers.cpp
     src/ui/settings/SettingsPages.cpp
     src/ui/settings/buttons/ActionText.cpp
+    src/ui/settings/buttons/ButtonCommands.cpp
     src/ui/settings/buttons/ButtonDialog.cpp
     src/ui/settings/buttons/ButtonDialogCore.cpp
     src/ui/settings/buttons/ButtonLayout.cpp
@@ -131,10 +138,13 @@ if(WIN32)
     src/ui/settings/buttons/MouseDrawing.cpp
     src/ui/settings/dpi/DpiColor.cpp
     src/ui/settings/dpi/DpiControls.cpp
+    src/ui/settings/dpi/DpiActions.cpp
     src/ui/settings/dpi/DpiDialog.cpp
     src/ui/settings/dpi/DpiStorage.cpp
     src/ui/settings/dpi/DpiValues.cpp
     src/ui/settings/general/GeneralDialog.cpp
+    src/ui/settings/general/GeneralActions.cpp
+    src/ui/settings/general/ProfileActions.cpp
     src/ui/settings/general/GeneralFields.cpp
     src/ui/settings/general/GeneralOptions.cpp
     src/ui/settings/general/GeneralSliders.cpp
@@ -142,6 +152,10 @@ if(WIN32)
     src/ui/settings/profiles/ProfileFiles.cpp
     src/ui/settings/profiles/TargetDialog.cpp
     src/ui/tft/TftDialog.cpp
+    src/ui/tft/actions/TftDeviceActions.cpp
+    src/ui/tft/actions/TftEditActions.cpp
+    src/ui/tft/actions/TftEvents.cpp
+    src/ui/tft/actions/TftFileActions.cpp
     src/ui/tft/TftPage.cpp
     src/ui/tft/canvas/TftCanvas.cpp
     src/ui/tft/canvas/TftHistory.cpp

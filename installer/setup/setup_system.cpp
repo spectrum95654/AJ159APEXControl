@@ -2,12 +2,12 @@
 
 namespace setup_app {
 
-void check(HRESULT h, const char *msg) {
+void check(HRESULT h, const char* msg) {
     if (FAILED(h))
         throw std::runtime_error(msg);
 }
 
-void win(bool ok, const char *msg) {
+void win(bool ok, const char* msg) {
     if (!ok)
         throw std::runtime_error(msg);
 }
@@ -32,7 +32,7 @@ fs::path dest() {
     return fs::path(known(FOLDERID_ProgramFiles)) / product;
 }
 
-bool temporary_uninstaller(const fs::path &p) {
+bool temporary_uninstaller(const fs::path& p) {
     return p.parent_path().parent_path() == fs::path(known(FOLDERID_ProgramFiles)) &&
            p.parent_path().filename().wstring().rfind(temp_prefix, 0) == 0;
 }
@@ -40,22 +40,23 @@ bool temporary_uninstaller(const fs::path &p) {
 std::wstring owner() {
     wchar_t s[256]{};
     DWORD n = sizeof(s);
-    auto r = RegGetValueW(HKEY_LOCAL_MACHINE, regpath, L"ClockUserSid", RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY,
-                          nullptr, s, &n);
+    auto r = RegGetValueW(HKEY_LOCAL_MACHINE, regpath, L"ClockUserSid",
+                          RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY, nullptr, s, &n);
     if (r == ERROR_FILE_NOT_FOUND || r == ERROR_PATH_NOT_FOUND)
         return {};
     win(r == ERROR_SUCCESS, "Leer cuenta de sincronización");
     return s;
 }
 
-void reg(const std::wstring &user) {
+void reg(const std::wstring& user) {
     HKEY k{};
-    win(RegCreateKeyExW(HKEY_LOCAL_MACHINE, regpath, 0, nullptr, 0, KEY_SET_VALUE | KEY_WOW64_64KEY, nullptr,
-                        &k, nullptr) == ERROR_SUCCESS,
+    win(RegCreateKeyExW(HKEY_LOCAL_MACHINE, regpath, 0, nullptr, 0, KEY_SET_VALUE | KEY_WOW64_64KEY,
+                        nullptr, &k, nullptr) == ERROR_SUCCESS,
         "Registro desinstalador");
-    auto set = [&](const wchar_t *n, const std::wstring &v) {
-        return RegSetValueExW(k, n, 0, REG_SZ, reinterpret_cast<const BYTE *>(v.c_str()),
-                              static_cast<DWORD>((v.size() + 1) * sizeof(wchar_t))) == ERROR_SUCCESS;
+    auto set = [&](const wchar_t* n, const std::wstring& v) {
+        return RegSetValueExW(k, n, 0, REG_SZ, reinterpret_cast<const BYTE*>(v.c_str()),
+                              static_cast<DWORD>((v.size() + 1) * sizeof(wchar_t))) ==
+               ERROR_SUCCESS;
     };
     bool ok = set(L"DisplayName", product) && set(L"DisplayVersion", AJ_VERSION_WIDE) &&
               set(L"Publisher", L"Spectrum Engineer Technologies") &&
@@ -65,15 +66,15 @@ void reg(const std::wstring &user) {
               set(L"ClockUserSid", user);
     DWORD one = 1;
     ok = ok &&
-         RegSetValueExW(k, L"NoModify", 0, REG_DWORD, reinterpret_cast<BYTE *>(&one), sizeof(one)) ==
+         RegSetValueExW(k, L"NoModify", 0, REG_DWORD, reinterpret_cast<BYTE*>(&one), sizeof(one)) ==
              ERROR_SUCCESS &&
-         RegSetValueExW(k, L"NoRepair", 0, REG_DWORD, reinterpret_cast<BYTE *>(&one), sizeof(one)) ==
+         RegSetValueExW(k, L"NoRepair", 0, REG_DWORD, reinterpret_cast<BYTE*>(&one), sizeof(one)) ==
              ERROR_SUCCESS;
     RegCloseKey(k);
     win(ok, "Registrar desinstalacion");
 }
 
-void shortcut(const fs::path &p, bool create) {
+void shortcut(const fs::path& p, bool create) {
     if (!create) {
         std::error_code e;
         fs::remove(p, e);
@@ -82,7 +83,8 @@ void shortcut(const fs::path &p, bool create) {
         return;
     }
     ComPtr<IShellLinkW> l;
-    check(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(l.GetAddressOf())),
+    check(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER,
+                           IID_PPV_ARGS(l.GetAddressOf())),
           "Acceso directo");
     check(l->SetPath((dest() / appname).c_str()), "Ruta acceso directo");
     check(l->SetWorkingDirectory(dest().c_str()), "Directorio acceso directo");

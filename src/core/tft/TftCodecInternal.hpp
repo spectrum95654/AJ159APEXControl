@@ -3,6 +3,4 @@
 #include "core/TftImage.h"
 #include <algorithm>
 
-namespace aj159apexcontrol::tft_codec {
-
-}
+namespace aj159apexcontrol::tft_codec {}

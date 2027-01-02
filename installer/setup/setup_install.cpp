@@ -2,11 +2,13 @@
 
 namespace setup_app {
 
-void stop_apps(const std::wstring &user) {
-    const char *busy = "AjazzControl está ocupado; espere a que termine, ciérrelo y vuelva a intentar";
+void stop_apps(const std::wstring& user) {
+    const char* busy =
+        "AjazzControl está ocupado; espere a que termine, ciérrelo y vuelva a intentar";
     for (HWND w; (w = FindWindowW(app_window, nullptr)) != nullptr;) {
         // Deshabilitada = hay un diálogo modal: no destruir la ventana por debajo de él.
-        win(IsWindowEnabled(w) != FALSE, "Cierre el diálogo abierto en AjazzControl y vuelva a intentar");
+        win(IsWindowEnabled(w) != FALSE,
+            "Cierre el diálogo abierto en AjazzControl y vuelva a intentar");
         DWORD pid = 0;
         GetWindowThreadProcessId(w, &pid);
         Handle process{OpenProcess(SYNCHRONIZE, FALSE, pid)};
@@ -20,7 +22,8 @@ void stop_apps(const std::wstring &user) {
     if (user.empty())
         return;
     for (int i = 0; aj159apexcontrol::clockTaskRunningForUser(user); ++i) {
-        win(i < 100, "La sincronización del reloj sigue en curso; espere un minuto y vuelva a intentar");
+        win(i < 100,
+            "La sincronización del reloj sigue en curso; espere un minuto y vuelva a intentar");
         Sleep(100);
     }
 }
@@ -35,7 +38,7 @@ void payload() {
     auto tmp = dest() / stagingname;
     {
         std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-        f.write(static_cast<const char *>(p), n);
+        f.write(static_cast<const char*>(p), n);
         f.close();
         win(bool(f), "Escribir ejecutable");
     }
@@ -56,8 +59,8 @@ bool launch_unelevated() {
     Handle shell, primary;
     if (!process.h || !OpenProcessToken(process.h, TOKEN_DUPLICATE, &shell.h) ||
         !DuplicateTokenEx(shell.h,
-                          TOKEN_QUERY | TOKEN_ASSIGN_PRIMARY | TOKEN_DUPLICATE | TOKEN_ADJUST_DEFAULT |
-                              TOKEN_ADJUST_SESSIONID,
+                          TOKEN_QUERY | TOKEN_ASSIGN_PRIMARY | TOKEN_DUPLICATE |
+                              TOKEN_ADJUST_DEFAULT | TOKEN_ADJUST_SESSIONID,
                           nullptr, SecurityImpersonation, TokenPrimary, &primary.h))
         return false;
     const auto exe = dest() / appname;
@@ -65,15 +68,15 @@ bool launch_unelevated() {
     STARTUPINFOW si{};
     si.cb = sizeof(si);
     PROCESS_INFORMATION pi{};
-    if (!CreateProcessWithTokenW(primary.h, 0, exe.c_str(), command.data(), 0, nullptr, dest().c_str(), &si,
-                                 &pi))
+    if (!CreateProcessWithTokenW(primary.h, 0, exe.c_str(), command.data(), 0, nullptr,
+                                 dest().c_str(), &si, &pi))
         return false;
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
     return true;
 }
 
-void stage(unsigned percent, const wchar_t *text) {
+void stage(unsigned percent, const wchar_t* text) {
     if (setup_window)
         PostMessageW(setup_window, stage_message, percent, reinterpret_cast<LPARAM>(text));
 }
@@ -83,9 +86,11 @@ void install(bool desktop_link, bool launch) {
     auto user = owner();
     if (user.empty())
         user = aj159apexcontrol::interactiveUserSid();
-    if (fs::exists(fs::path(known(FOLDERID_ProgramFiles)) / L"AJ159APEXControl" / L"AJ159APEXControl.exe"))
-        throw std::runtime_error("Desinstala AJ159APEXControl v0.2.6 antes de instalar AjazzControl. "
-                                 "Se conservarán tus archivos de configuración antiguos.");
+    if (fs::exists(fs::path(known(FOLDERID_ProgramFiles)) / L"AJ159APEXControl" /
+                   L"AJ159APEXControl.exe"))
+        throw std::runtime_error(
+            "Desinstala AJ159APEXControl v0.2.6 antes de instalar AjazzControl. "
+            "Se conservarán tus archivos de configuración antiguos.");
     aj159apexcontrol::verifyNoLegacyClockTaskForUser(user);
     stage(15, L"Cerrando AjazzControl…");
     stop_apps(user);

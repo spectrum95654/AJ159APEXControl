@@ -13,8 +13,8 @@
 #include "ui/AppPalette.h"
 #include "app/Automation.h"
 #include "Version.h"
-#pragma comment(                                                                                             \
-    linker,                                                                                                  \
+#pragma comment(                                                                                   \
+    linker,                                                                                        \
     "\"/manifestdependency:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
 #include <commctrl.h>
 #include <shellapi.h>
@@ -34,7 +34,8 @@ namespace rounded_checkbox = gdi_engine::rounded_checkbox;
 
 namespace setup_app {
 inline constexpr wchar_t product[] = L"AjazzControl";
-inline constexpr wchar_t regpath[] = L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\AjazzControl";
+inline constexpr wchar_t regpath[] =
+    L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\AjazzControl";
 inline constexpr wchar_t appname[] = L"AjazzControl.exe";
 inline constexpr wchar_t setupname[] = L"AjazzControl_Setup.exe";
 inline constexpr wchar_t stagingname[] = L"AjazzControl.new";
@@ -50,29 +51,29 @@ struct Handle {
     ~Handle();
 };
 
-void check(HRESULT h, const char *msg);
-void win(bool ok, const char *msg);
+void check(HRESULT h, const char* msg);
+void win(bool ok, const char* msg);
 std::wstring known(REFKNOWNFOLDERID id);
 fs::path self();
 fs::path dest();
-bool temporary_uninstaller(const fs::path &p);
+bool temporary_uninstaller(const fs::path& p);
 
 // SID de la cuenta cuya tarea de reloj gestiona la instalación; vacío si no hay instalación.
 std::wstring owner();
-void reg(const std::wstring &user);
-void shortcut(const fs::path &p, bool create);
+void reg(const std::wstring& user);
+void shortcut(const fs::path& p, bool create);
 fs::path startmenu();
 fs::path desktop();
 
 // Cierre ordenado: nunca termina por la fuerza un proceso que puede estar escribiendo por HID.
-void stop_apps(const std::wstring &user);
+void stop_apps(const std::wstring& user);
 void payload();
 bool launch_unelevated();
 
 inline constexpr UINT stage_message = WM_APP + 99;
 inline HWND setup_window{};
 
-void stage(unsigned percent, const wchar_t *text);
+void stage(unsigned percent, const wchar_t* text);
 void install(bool desktop_link, bool launch);
 void uninstall();
 
@@ -88,9 +89,10 @@ inline std::thread operation;
 inline std::string operation_error;
 inline bool operation_ok = false;
 
-std::wstring error_text(const char *s);
-void error(HWND h, const char *s);
-HWND ctl(HWND h, const wchar_t *c, const wchar_t *t, DWORD style, int x, int y, int w, int z, int id);
+std::wstring error_text(const char* s);
+void error(HWND h, const char* s);
+HWND ctl(HWND h, const wchar_t* c, const wchar_t* t, DWORD style, int x, int y, int w, int z,
+         int id);
 
 inline gdi_engine::WindowHeader header;
 inline gdi_engine::FloatingNotice credits;
@@ -100,10 +102,10 @@ inline std::vector<gdi_engine::LogRecord> records;
 inline bool dark = false, operation_remove = false;
 inline constexpr int remove_id = 200, theme_id = 201, credits_id = 202;
 
-bool read_log(void *, int row, gdi_engine::LogRecord &rec) noexcept;
-void log(gdi_engine::LogSeverity severity, const wchar_t *text);
-HWND action(HWND h, int id, const wchar_t *label, gdi_engine::Action glyph, gdi_engine::ActionRole role,
-            int x, int w);
+bool read_log(void*, int row, gdi_engine::LogRecord& rec) noexcept;
+void log(gdi_engine::LogSeverity severity, const wchar_t* text);
+HWND action(HWND h, int id, const wchar_t* label, gdi_engine::Action glyph,
+            gdi_engine::ActionRole role, int x, int w);
 void enabled(bool value);
 void show_credits(HWND h);
 LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l);

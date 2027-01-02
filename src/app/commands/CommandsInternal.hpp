@@ -14,8 +14,16 @@
 namespace aj159apexcontrol::appcmd {
 std::wstring hexBlock(const Block& b);
 std::wstring clock(Protocol& p);
-std::wstring statusText(Mode mode,const Block& b,std::optional<unsigned> battery);
+std::wstring statusText(Mode mode, const Block& b, std::optional<unsigned> battery);
 std::wstring d3Text(const Block& b);
-std::wstring probeText(Protocol& p,Probe probe,unsigned profile=0);
-template<class F> void append(std::wstring& out,const wchar_t* label,F f){try{out+=f();}catch(const std::exception& e){out+=std::wstring(label)+L": ERROR: "+widen(e.what())+L"\r\n";}out+=L"\r\n";}
+std::wstring probeText(Protocol& p, Probe probe, unsigned profile = 0);
+
+template <class F> void append(std::wstring& out, const wchar_t* label, F f) {
+    try {
+        out += f();
+    } catch (const std::exception& e) {
+        out += std::wstring(label) + L": ERROR: " + widen(e.what()) + L"\r\n";
+    }
+    out += L"\r\n";
+}
 }
