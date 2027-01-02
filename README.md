@@ -274,23 +274,33 @@ ctest --test-dir build-core --output-on-failure
 ## Organización
 
 ```text
-AjazzControl.cpp / .rc / .ico  Ventana, recursos e icono
-include/                         Interfaces y utilidades compartidas
 src/
-  App.cpp                        Operaciones y diagnóstico
-  Automation.cpp                 Tareas programadas mediante COM
-  Decode.cpp                     Interpretación de respuestas
-  DeviceManager.cpp              Selección de transporte
-  FactoryReset.cpp               Reset y referencias de fábrica
-  Hid.cpp                        Comunicación y enumeración HID
-  Protocol.cpp                   Paquetes, validación y escrituras
-  Settings.cpp                   Editores de configuración
-  ExtraUi.cpp                    Editores de macros y TFT
-  EditorPage.cpp                 Adaptación de páginas a GDIEngine
-installer/                       Instalación y desinstalación para el equipo
-tests/ProtocolTests.cpp          Pruebas del núcleo sin hardware
-tests/ButtonEditorTests.cpp      Pruebas del modelo de asignaciones
-.github/workflows/build.yml      Compilación, empaquetado y publicación x64
+  app/
+    automation/   Tareas programadas mediante COM
+    commands/     Comandos y diagnóstico
+    window/       Ventana principal (layout/, status/)
+  core/
+    backup/       Respaldos de perfiles
+    decode/       Interpretación de respuestas
+    macro/        Codificación de macros
+    protocol/     Protocolo (packets/, writes/, read/, apply/, device/)
+    reset/        Restauración de fábrica
+    tft/          Codificación y envío TFT
+  device/         Selección de transporte
+    hid/          Comunicación y enumeración HID
+  ui/
+    common/       Utilidades de diálogo compartidas
+    page/         Tema, controles y disposición de las páginas
+    settings/     Editores (buttons/, dpi/, general/, profiles/)
+    tft/          Editor TFT (canvas/, files/, text/, thumbnails/, toolbar/)
+    macro/        Editor de macros (grid/, record/, text/)
+include/          Cabeceras públicas (app, core, device, ui)
+res/              Recursos, icono e información de versión
+cmake/            Version.h.in
+installer/        Instalación y desinstalación para el equipo
+tests/            Pruebas del núcleo y del modelo de asignaciones
+docs/             Protocolo, auditorías y notas de migración
+.github/          Compilación, empaquetado y publicación x64
 ```
 
 Detalles técnicos: [docs/PROTOCOLO.md](docs/PROTOCOLO.md).

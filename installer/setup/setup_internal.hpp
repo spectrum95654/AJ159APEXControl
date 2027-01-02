@@ -10,8 +10,8 @@
 #include <GDIDialog.hpp>
 #include <GDIToast.hpp>
 #include <GDIList.hpp>
-#include "AppPalette.h"
-#include "Automation.h"
+#include "ui/AppPalette.h"
+#include "app/Automation.h"
 #include "Version.h"
 #pragma comment(                                                                                             \
     linker,                                                                                                  \

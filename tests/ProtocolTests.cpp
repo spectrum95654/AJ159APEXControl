@@ -1,9 +1,9 @@
-#include "Protocol.h"
-#include "TftImage.h"
-#include "Macro.h"
-#include "ProfileBackup.h"
-#include "Decode.h"
-#include "DeviceManager.h"
+#include "core/Protocol.h"
+#include "core/TftImage.h"
+#include "core/Macro.h"
+#include "core/ProfileBackup.h"
+#include "core/Decode.h"
+#include "device/DeviceManager.h"
 #include <iostream>
 #include <deque>
 #include <vector>

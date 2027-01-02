@@ -1,12 +1,44 @@
 cmake_minimum_required(VERSION 3.21)
-project(AjazzControl VERSION 0.2.12 LANGUAGES CXX)
+project(AjazzControl VERSION 0.2.11 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
-configure_file(include/Version.h.in generated/Version.h @ONLY)
+configure_file(cmake/Version.h.in generated/Version.h @ONLY)
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/version.txt" "${PROJECT_VERSION}\n")
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-add_library(ajazzcontrol_protocol STATIC src/Protocol.cpp src/FactoryReset.cpp src/Decode.cpp src/TftImage.cpp src/Macro.cpp src/ProfileBackup.cpp)
+add_library(ajazzcontrol_protocol STATIC
+    src/core/backup/ProfileRead.cpp
+    src/core/backup/ProfileRestore.cpp
+    src/core/backup/ProfileSerialization.cpp
+    src/core/backup/ProfileValidation.cpp
+    src/core/decode/DecodeFields.cpp
+    src/core/decode/DecodeReports.cpp
+    src/core/macro/MacroCodec.cpp
+    src/core/macro/MacroPackets.cpp
+    src/core/protocol/Validation.cpp
+    src/core/protocol/apply/ButtonCommit.cpp
+    src/core/protocol/apply/ConfigCommit.cpp
+    src/core/protocol/apply/DpiCommit.cpp
+    src/core/protocol/apply/Setters.cpp
+    src/core/protocol/device/DeviceCommands.cpp
+    src/core/protocol/device/Identity.cpp
+    src/core/protocol/device/MacroTransfer.cpp
+    src/core/protocol/packets/Bluetooth.cpp
+    src/core/protocol/packets/Framing.cpp
+    src/core/protocol/packets/Responses.cpp
+    src/core/protocol/read/ProtocolReads.cpp
+    src/core/protocol/read/Transport.cpp
+    src/core/protocol/writes/ButtonWrites.cpp
+    src/core/protocol/writes/DpiTableWrites.cpp
+    src/core/protocol/writes/DpiWrites.cpp
+    src/core/protocol/writes/RateWrites.cpp
+    src/core/protocol/writes/SettingWrites.cpp
+    src/core/reset/FactoryDefaults.cpp
+    src/core/reset/FactorySequence.cpp
+    src/core/reset/ResetCommands.cpp
+    src/core/tft/GifEncoder.cpp
+    src/core/tft/TftPackets.cpp
+    src/core/tft/TftUpload.cpp)
 target_include_directories(ajazzcontrol_protocol PUBLIC include)
 if(MSVC)
   target_compile_options(ajazzcontrol_protocol PRIVATE /W4 /utf-8)
@@ -44,32 +76,119 @@ if(WIN32)
   if(NOT _engine_type STREQUAL "STATIC_LIBRARY")
     message(FATAL_ERROR "GDIEngine must be a static library")
   endif()
-  set_property(SOURCE AjazzControl.rc APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/AjazzControl.ico")
-  add_executable(AjazzControl WIN32 AjazzControl.cpp AjazzControl.rc src/Hid.cpp src/App.cpp src/Automation.cpp src/Settings.cpp src/DeviceManager.cpp src/ExtraUi.cpp src/EditorPage.cpp)
+  set_property(SOURCE res/AjazzControl.rc APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/res/AjazzControl.ico")
+  add_executable(AjazzControl WIN32 res/AjazzControl.rc
+    src/app/automation/TaskQuery.cpp
+    src/app/automation/TaskRegistration.cpp
+    src/app/automation/TaskRemoval.cpp
+    src/app/automation/TaskSecurity.cpp
+    src/app/commands/AppActions.cpp
+    src/app/commands/DiagnosticText.cpp
+    src/app/commands/Execute.cpp
+    src/app/window/Commands.cpp
+    src/app/window/Gui.cpp
+    src/app/window/Theme.cpp
+    src/app/window/WindowProc.cpp
+    src/app/window/layout/Branding.cpp
+    src/app/window/layout/Controls.cpp
+    src/app/window/layout/MainLayout.cpp
+    src/app/window/layout/Pages.cpp
+    src/app/window/main.cpp
+    src/app/window/status/DeviceRefresh.cpp
+    src/app/window/status/MetricsPanel.cpp
+    src/app/window/status/StatusLabels.cpp
+    src/device/DeviceManager.cpp
+    src/device/hid/HidEnumeration.cpp
+    src/device/hid/HidProperties.cpp
+    src/device/hid/HidTransport.cpp
+    src/device/hid/OperationLock.cpp
+    src/ui/common/DialogValues.cpp
+    src/ui/common/FileDialogs.cpp
+    src/ui/macro/MacroDialog.cpp
+    src/ui/macro/MacroPage.cpp
+    src/ui/macro/grid/MacroGridCreate.cpp
+    src/ui/macro/grid/MacroGridData.cpp
+    src/ui/macro/grid/MacroGridEdit.cpp
+    src/ui/macro/record/RecordDialog.cpp
+    src/ui/macro/record/RecordKeys.cpp
+    src/ui/macro/text/MacroClipboard.cpp
+    src/ui/macro/text/MacroText.cpp
+    src/ui/page/EditorPage.cpp
+    src/ui/page/PageControls.cpp
+    src/ui/page/PageLayout.cpp
+    src/ui/page/PageTheme.cpp
+    src/ui/page/PopupHeader.cpp
+    src/ui/settings/SettingsHelpers.cpp
+    src/ui/settings/SettingsPages.cpp
+    src/ui/settings/buttons/ActionText.cpp
+    src/ui/settings/buttons/ButtonDialog.cpp
+    src/ui/settings/buttons/ButtonDialogCore.cpp
+    src/ui/settings/buttons/ButtonLayout.cpp
+    src/ui/settings/buttons/ButtonRows.cpp
+    src/ui/settings/buttons/ButtonSelection.cpp
+    src/ui/settings/buttons/KeyCapture.cpp
+    src/ui/settings/buttons/KeyCodes.cpp
+    src/ui/settings/buttons/MouseDrawing.cpp
+    src/ui/settings/dpi/DpiColor.cpp
+    src/ui/settings/dpi/DpiControls.cpp
+    src/ui/settings/dpi/DpiDialog.cpp
+    src/ui/settings/dpi/DpiStorage.cpp
+    src/ui/settings/dpi/DpiValues.cpp
+    src/ui/settings/general/GeneralDialog.cpp
+    src/ui/settings/general/GeneralFields.cpp
+    src/ui/settings/general/GeneralOptions.cpp
+    src/ui/settings/general/GeneralSliders.cpp
+    src/ui/settings/general/GeneralValues.cpp
+    src/ui/settings/profiles/ProfileFiles.cpp
+    src/ui/settings/profiles/TargetDialog.cpp
+    src/ui/tft/TftDialog.cpp
+    src/ui/tft/TftPage.cpp
+    src/ui/tft/canvas/TftCanvas.cpp
+    src/ui/tft/canvas/TftHistory.cpp
+    src/ui/tft/canvas/TftPaint.cpp
+    src/ui/tft/files/TftDesignFile.cpp
+    src/ui/tft/files/TftImageImport.cpp
+    src/ui/tft/files/TftPngExport.cpp
+    src/ui/tft/text/TftText.cpp
+    src/ui/tft/text/TftTextDialog.cpp
+    src/ui/tft/thumbnails/ThumbDraw.cpp
+    src/ui/tft/thumbnails/ThumbEvents.cpp
+    src/ui/tft/thumbnails/ThumbScroll.cpp
+    src/ui/tft/toolbar/TftToolbar.cpp)
   target_include_directories(AjazzControl PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
   target_link_libraries(AjazzControl PRIVATE ajazzcontrol_protocol GDIEngine hid setupapi cfgmgr32 taskschd ole32 oleaut32 advapi32 shell32 user32 gdi32 gdiplus comdlg32 comctl32 dwmapi uuid)
   gdi_engine_enable_color_picker(AjazzControl)
   target_compile_definitions(AjazzControl PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0A00)
   target_compile_options(AjazzControl PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/W4> $<$<COMPILE_LANGUAGE:CXX>:/utf-8> $<$<AND:$<COMPILE_LANGUAGE:CXX>,$<CONFIG:Release>>:/Gw>)
-  target_link_options(AjazzControl PRIVATE /MANIFESTUAC:level=\\'asInvoker\\' $<$<CONFIG:Release>:/OPT:REF> $<$<CONFIG:Release>:/OPT:ICF>)
+  target_link_options(AjazzControl PRIVATE /MANIFESTUAC:level=\'asInvoker\' $<$<CONFIG:Release>:/OPT:REF> $<$<CONFIG:Release>:/OPT:ICF>)
   # Embed the exact executable produced for this configuration, not a second build.
   # The resource is regenerated whenever that executable changes, including
   # incremental builds; a target-order dependency alone is insufficient.
   set(setup_rc "${CMAKE_CURRENT_BINARY_DIR}/setup-$<CONFIG>.rc")
   add_custom_command(OUTPUT "${setup_rc}"
-    COMMAND ${CMAKE_COMMAND} "-DAPP=$<TARGET_FILE:AjazzControl>" "-DICON=${CMAKE_CURRENT_SOURCE_DIR}/AjazzControl.ico"
+    COMMAND ${CMAKE_COMMAND} "-DAPP=$<TARGET_FILE:AjazzControl>" "-DICON=${CMAKE_CURRENT_SOURCE_DIR}/res/AjazzControl.ico"
             "-DOUT=${setup_rc}" -P "${CMAKE_CURRENT_SOURCE_DIR}/installer/embed.cmake"
-    DEPENDS AjazzControl "${CMAKE_CURRENT_SOURCE_DIR}/installer/embed.cmake" "${CMAKE_CURRENT_SOURCE_DIR}/AjazzControl.ico"
+    DEPENDS AjazzControl "${CMAKE_CURRENT_SOURCE_DIR}/installer/embed.cmake" "${CMAKE_CURRENT_SOURCE_DIR}/res/AjazzControl.ico"
     VERBATIM)
-  add_executable(AjazzControl_Setup WIN32 installer/setup/setup.cpp installer/setup/setup_install.cpp
-    installer/setup/setup_system.cpp installer/setup/setup_types.cpp installer/setup/setup_window.cpp
-    installer/SetupVersion.rc src/Automation.cpp "${setup_rc}")
+  add_executable(AjazzControl_Setup WIN32
+    installer/setup/setup.cpp
+    installer/setup/setup_install.cpp
+    installer/setup/setup_system.cpp
+    installer/setup/setup_types.cpp
+    installer/setup/setup_widgets.cpp
+    installer/setup/setup_window.cpp
+    installer/SetupVersion.rc
+    src/app/automation/TaskQuery.cpp
+    src/app/automation/TaskRegistration.cpp
+    src/app/automation/TaskRemoval.cpp
+    src/app/automation/TaskSecurity.cpp
+    "${setup_rc}")
   add_dependencies(AjazzControl_Setup AjazzControl)
   target_include_directories(AjazzControl_Setup PRIVATE include "${CMAKE_CURRENT_BINARY_DIR}/generated")
   target_compile_definitions(AjazzControl_Setup PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0A00)
   target_compile_options(AjazzControl_Setup PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/W4> $<$<COMPILE_LANGUAGE:CXX>:/utf-8>)
   target_link_libraries(AjazzControl_Setup PRIVATE GDIEngine taskschd ole32 oleaut32 advapi32 shell32 user32 gdi32 comctl32 dwmapi uuid)
-  target_link_options(AjazzControl_Setup PRIVATE /MANIFESTUAC:level=\\'requireAdministrator\\' $<$<CONFIG:Release>:/OPT:REF> $<$<CONFIG:Release>:/OPT:ICF>)
+  target_link_options(AjazzControl_Setup PRIVATE /MANIFESTUAC:level=\'requireAdministrator\' $<$<CONFIG:Release>:/OPT:REF> $<$<CONFIG:Release>:/OPT:ICF>)
   include(CheckIPOSupported)
   check_ipo_supported(RESULT ipo OUTPUT ipo_error)
   if(ipo)

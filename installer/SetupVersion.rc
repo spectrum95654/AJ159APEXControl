@@ -2,4 +2,4 @@
 #define AJ_FILE_DESCRIPTION "AjazzControl Setup - By Abel Elias Ledo Amachi\0"
 #define AJ_INTERNAL_NAME "AjazzControl_Setup\0"
 #define AJ_ORIGINAL_FILENAME "AjazzControl_Setup.exe\0"
-#include "VersionInfo.rcinc"
+#include "../res/VersionInfo.rcinc"
