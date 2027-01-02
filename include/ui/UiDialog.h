@@ -63,7 +63,4 @@ inline bool confirmRestore(HWND owner, const wchar_t* title, Mode mode, const wc
     }
 }
 
-inline bool confirmUi(HWND w, const wchar_t* title, const wchar_t* msg) noexcept {
-    return uiMessage(w, msg, title, MB_YESNO | MB_DEFBUTTON2) == IDYES;
-}
 }

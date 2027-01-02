@@ -140,9 +140,6 @@ void addKey(HWND w, int id, unsigned k);
 unsigned chosenKey(HWND w, int id);
 // Assignment workspace: the grid and the mouse targets share one selection.
 using namespace gdi_engine;
-inline constexpr const wchar_t* categoryNames[] = {L"Mouse",      L"Teclado", L"Multimedia",
-                                                   L"Macros",     L"DPI",     L"Perfiles",
-                                                   L"Repetición", L"TFT",     L"HEX avanzado"};
 std::wstring presetLabel(unsigned j);
 std::wstring actionLabel(const ButtonAction& a);
 ButtonAction selectedAction(const State& s);

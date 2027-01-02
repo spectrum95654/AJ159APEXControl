@@ -81,11 +81,11 @@ DPI: 50–42000, paso 50, según `Ki` y `Hi`. Suspensión: 0, 20 s observado, o 
 
 Base TFT: `AD 00 00 00 00 00 00 52` y relleno de ceros; envío directo al HID de la base (no F6/FE), espera de 5 ms, lectura. La respuesta esperada comienza en AD; LE16 en 01–02 (TFT) y 03–04 (flash). No se interpreta como versión semántica. Pendiente de captura física.
 
-Para los nuevos campos y las estructuras de imagen, véase [auditoría](AUDITORIA_AJAZZ_2.1.94.md).
+
 
 ## Complemento v0.1.20
 
-Los campos de suspensión se editan en segundos. Para A5/25, 96/16, 55 y nuevas acciones, ver [AUDITORIA_V0.1.20.md](AUDITORIA_V0.1.20.md). Nuevas escrituras experimentales; los resultados simulados no certifican funcionamiento físico.
+Los campos de suspensión se editan en segundos. Para A5/25, 96/16, 55 y nuevas acciones Nuevas escrituras experimentales; los resultados simulados no certifican funcionamiento físico.
 
 
 ## Resets parciales v0.1.24

@@ -11,7 +11,7 @@ void layout(HWND w) {
     auto px = [dpi](int n) {
         return scale(n, dpi);
     };
-    const int W = r.right, H = r.bottom, margin = px(10), inner = W - 2 * margin;
+    const int W = r.right, H = r.bottom, margin = px(10);
     auto pos = [&](int id, int x, int y, int a, int b) {
         if (auto h = GetDlgItem(w, id))
             place(h, x, y, a, b);
@@ -45,13 +45,27 @@ void layout(HWND w) {
         showControl(w, id, false);
     for (auto h : {connection, batteryLabel, dpiLabel, lodLabel})
         ShowWindow(h, SW_HIDE);
-    const int navY = top, navH = px(34), gap = px(4);
-    for (int i = 0; i < 5; ++i) {
-        const int x = margin + (inner + gap) * i / 5;
-        const int right = margin + (inner + gap) * (i + 1) / 5 - gap;
-        pos(NavBase + i, x, navY, right - x, navH);
+    // Menú lateral por grupos; el contenido ocupa el resto de la ventana.
+    if (!GetDlgItem(w, DeviceGroup)) {
+        control(w, L"STATIC", L"Dispositivo", SS_LEFT, 0, 0, 1, 1, DeviceGroup);
+        control(w, L"STATIC", L"Rendimiento", SS_LEFT, 0, 0, 1, 1, PerformanceGroup);
     }
-    const int y = navY + navH + px(6);
+    const int navW = px(SidebarWidth), navH = px(34), gap = px(4);
+    int navY = top + px(4);
+    auto group = [&](int label, std::initializer_list<int> items) {
+        pos(label, margin + px(4), navY, navW - px(4), px(20));
+        showControl(w, label, true);
+        navY += px(22);
+        for (int page : items) {
+            pos(NavBase + page, margin, navY, navW, navH);
+            navY += navH + gap;
+        }
+        navY += px(10);
+    };
+    group(DeviceGroup, {0, 3, 4});
+    group(PerformanceGroup, {1, 2});
+    const int left = margin + navW + px(8), content = W - left - margin;
+    const int y = top;
     const bool general = currentPage == 2, rate = active && aj159apexcontrol::supportsRate(*active);
     const bool showProfile = currentPage <= 2 && active && pages[currentPage].window;
     showControl(w, ProfileBox, showProfile);
@@ -64,7 +78,7 @@ void layout(HWND w) {
         currentPage < 5 && pages[currentPage].window && IsWindowEnabled(pages[currentPage].window);
     ShowWindow(viewport, editor ? SW_SHOW : SW_HIDE);
     ShowWindow(pageHint, !editor ? SW_SHOW : SW_HIDE);
-    place(pageHint, margin, y, inner, px(38));
+    place(pageHint, left, y, content, px(38));
     if (editor) {
         if (currentPage >= 1)
             aj159apexcontrol::layoutEditorPage(pages[currentPage].window, MulDiv(area, 96, dpi));
@@ -73,10 +87,10 @@ void layout(HWND w) {
         const int ph = pr.bottom - pr.top;
         pageScroll.set_range(ph, area, px(28));
         const int scrollW = pageScroll.visible() ? px(16) : 0;
-        place(viewport, margin, y, inner - scrollW, area);
+        place(viewport, left, y, content - scrollW, area);
         pageScroll.place(W - margin - px(14), y, area, dpi);
         positionPage();
-        const int pageLeft = margin + (std::max)(0, (inner - scrollW - px(620)) / 2);
+        const int pageLeft = left + (std::max)(0, (content - scrollW - px(620)) / 2);
         if (showProfile)
             SetWindowPos(profileBox, HWND_TOP, pageLeft + px(512), y, px(108), px(24),
                          SWP_NOACTIVATE);

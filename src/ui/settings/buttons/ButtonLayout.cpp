@@ -33,7 +33,7 @@ void buttonLayout(HWND w, const State& s) {
     const int available = MulDiv(root.bottom, 96, dpi) - 86;
     const int extra = (std::clamp)(available - bottom, 0, 120), mouseW = 165 + extra / 2,
               mouseH = 222 + extra;
-    const int panelX = mouseW + 19, panelW = 620 - panelX, actionsX = panelX + (panelW - 300) / 2;
+    const int panelX = mouseW + 19, panelW = 620 - panelX;
     SetWindowPos(w, nullptr, 0, 0, px(620), px(bottom + extra),
                  SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
     pos(IDC_FACTORY_RESET, 0, 0, 26, 24);

@@ -50,9 +50,10 @@ inline constexpr int Apply = 102, Rate = 108, ModeBox = 118, FactoryReset = IDC_
 using aj159apexcontrol::Mode;
 inline HWND combo = nullptr, connection = nullptr, batteryLabel = nullptr, dpiLabel = nullptr,
             lodLabel = nullptr;
-inline constexpr int CompactWidth = 660, ClientHeight = 480;
+inline constexpr int CompactWidth = 800, SidebarWidth = 132, ClientHeight = 480;
 inline constexpr int NavBase = 150, ThemeButton = 156, ProfileBox = 157, PageHint = 158,
-                     ScrollId = 160;
+                     ScrollId = 160,
+                     DeviceGroup = 170, PerformanceGroup = 171;
 using namespace gdi_engine;
 using aj159apexcontrol::EditorPage;
 inline WindowHeader header;

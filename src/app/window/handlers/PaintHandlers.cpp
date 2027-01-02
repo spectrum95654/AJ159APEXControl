@@ -8,6 +8,14 @@ LRESULT onPaint(HWND w) {
         auto t = theme_for_window(w);
         paint_region(ps.dc(), ps.dirty(), [&](HDC dc) {
             fill(dc, ps.dirty(), t.background);
+            if (!loading) { // Separador del menú lateral.
+                RECT client{};
+                GetClientRect(w, &client);
+                const auto dpi = window_dpi(w);
+                const int x = scale(10 + SidebarWidth + 3, dpi);
+                fill(dc, RECT{x, scale(header_height + 6, dpi), x + 1, client.bottom - scale(8, dpi)},
+                     t.border);
+            }
             if (loading) {
                 auto b = loadingRing(w);
                 auto dpi = window_dpi(w);

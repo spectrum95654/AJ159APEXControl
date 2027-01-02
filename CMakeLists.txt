@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(AjazzControl VERSION 0.2.12 LANGUAGES CXX)
+project(AjazzControl VERSION 0.2.14 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -85,9 +85,9 @@ if(WIN32)
     src/app/commands/AppActions.cpp
     src/app/commands/DiagnosticText.cpp
     src/app/commands/Execute.cpp
-    src/app/window/Commands.cpp
+    src/app/window/handlers/Commands.cpp
     src/app/window/Gui.cpp
-    src/app/window/Theme.cpp
+    src/app/window/layout/Theme.cpp
     src/app/window/handlers/CommandHandlers.cpp
     src/app/window/handlers/CreditsPanel.cpp
     src/app/window/handlers/PaintHandlers.cpp
@@ -98,7 +98,7 @@ if(WIN32)
     src/app/window/layout/Controls.cpp
     src/app/window/layout/MainLayout.cpp
     src/app/window/layout/Pages.cpp
-    src/app/window/main.cpp
+    src/app/main.cpp
     src/app/window/status/DeviceRefresh.cpp
     src/app/window/status/MetricsPanel.cpp
     src/app/window/status/StatusLabels.cpp
@@ -145,7 +145,7 @@ if(WIN32)
     src/ui/settings/dpi/DpiValues.cpp
     src/ui/settings/general/GeneralDialog.cpp
     src/ui/settings/general/GeneralActions.cpp
-    src/ui/settings/general/ProfileActions.cpp
+    src/ui/settings/profiles/ProfileActions.cpp
     src/ui/settings/general/GeneralFields.cpp
     src/ui/settings/general/GeneralOptions.cpp
     src/ui/settings/general/GeneralSliders.cpp

@@ -1,4 +1,4 @@
-#include "MainWindowInternal.hpp"
+#include "../MainWindowInternal.hpp"
 
 namespace aj159apexcontrol::mainwindow {
 
