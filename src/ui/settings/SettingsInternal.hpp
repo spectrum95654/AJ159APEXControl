@@ -14,6 +14,7 @@
 #include "core/ProfileBackup.h"
 #include "core/Macro.h"
 #include "ui/Resource.h"
+#include "../common/KeyMap.hpp"
 #include "device/Hid.h"
 #include "device/DeviceManager.h"
 #include <algorithm>
@@ -137,7 +138,6 @@ inline constexpr const wchar_t* buttonNames[] = {L"1 Izquierdo",  L"2 Derecho", 
 std::wstring keyName(unsigned k);
 void addKey(HWND w, int id, unsigned k);
 unsigned chosenKey(HWND w, int id);
-unsigned vkHid(unsigned v);
 // Assignment workspace: the grid and the mouse targets share one selection.
 using namespace gdi_engine;
 inline constexpr const wchar_t* categoryNames[] = {L"Mouse",      L"Teclado", L"Multimedia",

@@ -1,3 +1,11 @@
+## v0.2.12 — orden del código
+
+- Código reformateado y estilo fijado en `.clang-format`.
+- Funciones de los diálogos y ventanas separadas en archivos `actions/` y `handlers/`.
+- Un solo mapa de teclas: la captura para botones reconoce `< >` y la grabación de macros reconoce Bloq Despl, Pausa y Menú.
+- Unificados el envío TFT en segundo plano y la conversión de fotograma a bitmap.
+- Sin compilar con MSVC ni probar en Windows.
+
 ## v0.2.11 — diálogos de restauración
 
 - Fábrica, DPI, parámetros y respaldo muestran la conexión en uso, qué se restaura y qué se conserva.

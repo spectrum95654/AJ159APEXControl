@@ -72,6 +72,7 @@ struct TftState {
 };
 
 void gdCheck(Gdiplus::Status s);
+void fillBitmap(Gdiplus::Bitmap& bmp, const TftRgb& frame);
 std::vector<TftRgb> loadImage(const wchar_t* path, unsigned& delay);
 void saveDesign(const std::wstring& path, const TftState& s);
 void loadDesign(const std::wstring& path, TftState& s);

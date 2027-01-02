@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(AjazzControl VERSION 0.2.11 LANGUAGES CXX)
+project(AjazzControl VERSION 0.2.12 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -109,6 +109,7 @@ if(WIN32)
     src/device/hid/OperationLock.cpp
     src/ui/common/DialogValues.cpp
     src/ui/common/FileDialogs.cpp
+    src/ui/common/KeyMap.cpp
     src/ui/macro/MacroDialog.cpp
     src/ui/macro/actions/MacroActions.cpp
     src/ui/macro/MacroPage.cpp
@@ -160,6 +161,7 @@ if(WIN32)
     src/ui/tft/canvas/TftCanvas.cpp
     src/ui/tft/canvas/TftHistory.cpp
     src/ui/tft/canvas/TftPaint.cpp
+    src/ui/tft/files/TftBitmap.cpp
     src/ui/tft/files/TftDesignFile.cpp
     src/ui/tft/files/TftImageImport.cpp
     src/ui/tft/files/TftPngExport.cpp

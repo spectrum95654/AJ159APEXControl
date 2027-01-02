@@ -11,6 +11,7 @@
 #include "GDIAction.hpp"
 #include "GDIWindow.hpp"
 #include "ui/Resource.h"
+#include "../common/KeyMap.hpp"
 #include "core/Text.h"
 #include "core/TftImage.h"
 #include "core/Macro.h"
